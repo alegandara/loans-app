@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../../../models/group.dart';
+import '../../../../home/home_page.dart';
 import 'operations_admin_groups_list_controller.dart';
 
 class OperationsAdminGroupsListPage extends StatelessWidget {
@@ -14,17 +15,24 @@ class OperationsAdminGroupsListPage extends StatelessWidget {
     }
     final OperationsAdminGroupsListController con = Get.find<OperationsAdminGroupsListController>();
 
-    return Scaffold(
+    void _goHome() => Get.offAll(() => const HomePage());
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _goHome();
+      },
+      child: Scaffold(
       body: Column(
         children: [
-          // Header (sin AppBar para evitar dobles flechas si se integra en otro Scaffold)
+          // Header con flecha de regreso (una sola)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: Colors.white,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.grey.withAlpha(26),
+                  color: Colors.grey.withOpacity(0.1),
                   spreadRadius: 1,
                   blurRadius: 2,
                   offset: const Offset(0, 2),
@@ -33,10 +41,13 @@ class OperationsAdminGroupsListPage extends StatelessWidget {
             ),
             child: Row(
               children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  tooltip: 'Volver',
-                  onPressed: () => Get.back(),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _goHome,
+                  child: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(Icons.arrow_back),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 const Text(
@@ -88,6 +99,7 @@ class OperationsAdminGroupsListPage extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: const Text('Crear Grupo'),
       ),
+    ),
     );
   }
 

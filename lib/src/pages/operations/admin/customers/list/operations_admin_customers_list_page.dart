@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'operations_admin_customers_list_controller.dart';
 import '../../../../../models/customer.dart';
-import '../edit/operations_admin_customers_edit_page.dart';
 import '../create/operations_admin_customers_create_page.dart';
 
 class OperationsAdminCustomersListPage extends StatelessWidget {
@@ -180,10 +179,15 @@ class OperationsAdminCustomersListPage extends StatelessWidget {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 leading: CircleAvatar(
                   backgroundColor: Colors.blue,
-                  child: Text(
-                    customer.name?.substring(0, 1).toUpperCase() ?? '?',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
+                  backgroundImage: (customer.photoUrl != null && customer.photoUrl!.isNotEmpty)
+                      ? NetworkImage(customer.photoUrl!)
+                      : null,
+                  child: (customer.photoUrl == null || customer.photoUrl!.isEmpty)
+                      ? Text(
+                          customer.name?.substring(0, 1).toUpperCase() ?? '?',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                        )
+                      : null,
                 ),
                 title: Text(
                   customer.name ?? 'Sin nombre',
@@ -238,25 +242,28 @@ class OperationsAdminCustomersListPage extends StatelessWidget {
   }
 
   Future<void> _editCustomer(Customer customer) async {
-    final result = await Get.to(
-      () => const OperationsAdminCustomersEditPage(),
+    final result = await Get.toNamed(
+      '/admin/customers/edit',
       arguments: customer,
     );
-    // Esperar un momento para que la navegación se complete
     await Future.delayed(const Duration(milliseconds: 300));
-    // Siempre recargar cuando regresa
-    print('🔄 Regresando de edición, recargando lista...');
+    if (result == true) {
+      Get.snackbar(
+        '✅ Cliente Actualizado',
+        'Los datos del cliente se han guardado correctamente',
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+        duration: const Duration(seconds: 2),
+        snackPosition: SnackPosition.TOP,
+      );
+    }
     await con.loadCustomers();
-    // Forzar actualización del GetBuilder
     con.update();
   }
 
   Future<void> _createCustomer() async {
     final result = await Get.toNamed('/admin/customers/create');
-    // Esperar un momento para que la navegación se complete
     await Future.delayed(const Duration(milliseconds: 300));
-    
-    // Si se creó exitosamente (result == true), mostrar mensaje y recargar
     if (result == true) {
       Get.snackbar(
         '✅ Cliente Creado',
@@ -265,15 +272,9 @@ class OperationsAdminCustomersListPage extends StatelessWidget {
         colorText: Colors.white,
         duration: const Duration(seconds: 2),
         snackPosition: SnackPosition.TOP,
-        margin: const EdgeInsets.all(10),
-        borderRadius: 10,
       );
-      print('🔄 Regresando de creación exitosa, recargando lista...');
     }
-    
-    // Siempre recargar cuando regresa
     await con.loadCustomers();
-    // Forzar actualización del GetBuilder
     con.update();
   }
 }

@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import '../models/customer.dart';
 import '../models/response_api.dart';
 import 'config_provider.dart';
@@ -12,6 +14,31 @@ class CustomersProvider extends GetConnect {
     final configProvider = Get.find<ConfigProvider>();
     return configProvider.apiUrl;
   }
+
+  String get _storageBaseUrl {
+    final configProvider = Get.find<ConfigProvider>();
+    return configProvider.storageBaseUrl;
+  }
+
+  /// Asegura que el cliente tenga photoUrl completo para mostrar la imagen.
+  /// Si el backend solo devuelve 'photo' (ruta relativa) o photo_url relativa, construye la URL completa.
+  /// Si tenemos 'photo', siempre construimos la URL con nuestro dominio configurado para evitar
+  /// URLs rotas cuando el backend devuelve un dominio distinto.
+  void _ensurePhotoUrl(Customer c) {
+    final base = _storageBaseUrl;
+    if (base.isEmpty) return;
+    if (c.photo == null || c.photo!.isEmpty) {
+      final current = c.photoUrl ?? '';
+      if (current.startsWith('http://') || current.startsWith('https://')) return;
+      if (current.isEmpty) return;
+      String path = current.startsWith('/') ? current.substring(1) : current;
+      c.photoUrl = path.startsWith('storage/') ? '$base/$path' : '$base/storage/$path';
+      return;
+    }
+    String path = c.photo!.startsWith('/') ? c.photo!.substring(1) : c.photo!;
+    c.photoUrl = path.startsWith('storage/') ? '$base/$path' : '$base/storage/$path';
+  }
+
   String? _token;
 
   void _initializeToken() {
@@ -102,7 +129,9 @@ class CustomersProvider extends GetConnect {
       
       List<Customer> customers = dataList.map((e) {
         print('Procesando cliente: $e');
-        return Customer.fromJson(e);
+        final c = Customer.fromJson(e);
+        _ensurePhotoUrl(c);
+        return c;
       }).toList();
       
       print('Clientes procesados: ${customers.length}');
@@ -115,110 +144,185 @@ class CustomersProvider extends GetConnect {
     }
   }
 
-  Future<ResponseApi> createCustomer(Customer customer) async {
+  Future<ResponseApi> createCustomer(Customer customer, {File? photoFile}) async {
     _initializeToken();
+    if (_token == null || _token!.isEmpty) {
+      return ResponseApi(success: false, message: 'Token no disponible');
+    }
     try {
       print('🔄 Creando cliente: ${customer.name}');
-      print('📤 Datos enviados: ${customer.toJson()}');
+      print('📤 Foto: ${photoFile != null ? photoFile.path : "sin foto"}');
       print('🌐 URL: $url/customers');
-      
-      // Crear FormData como en el proyecto React
-      final formData = FormData({
-        'name': customer.name ?? '',
-        'vat': customer.vat ?? '',
-        'address': customer.address ?? '',
-        'identification_type': customer.identificationType ?? '',
-        'phone': customer.phone ?? '',
-        'email': customer.email ?? '',
-        'notes': customer.notes ?? '',
-      });
-      
-      print('🔍 DEBUG - FormData creado:');
-      formData.fields.forEach((field) {
-        print('  ${field.key}: ${field.value}');
-      });
-      
-      Response response = await post(
-        '$url/customers',
-        formData,
-        headers: {
+
+      http.Response response;
+      if (photoFile != null) {
+        var request = http.MultipartRequest('POST', Uri.parse('$url/customers'));
+        request.headers['Authorization'] = 'Bearer $_token';
+        request.headers['Accept'] = 'application/json';
+        request.fields['name'] = customer.name ?? '';
+        request.fields['vat'] = customer.vat ?? '';
+        request.fields['address'] = customer.address ?? '';
+        request.fields['identification_type'] = customer.identificationType ?? '';
+        request.fields['phone'] = customer.phone ?? '';
+        request.fields['email'] = customer.email ?? '';
+        request.fields['notes'] = customer.notes ?? '';
+        if (customer.latitude != null) request.fields['latitude'] = customer.latitude.toString();
+        if (customer.longitude != null) request.fields['longitude'] = customer.longitude.toString();
+        final ext = photoFile.path.split('.').last.toLowerCase();
+        if (!['jpg', 'jpeg', 'png', 'webp'].contains(ext)) {
+          return ResponseApi(success: false, message: 'La foto debe ser jpg, jpeg, png o webp');
+        }
+        request.files.add(await http.MultipartFile.fromPath(
+          'photo',
+          photoFile.path,
+          filename: 'photo.$ext',
+        ));
+        var streamedResponse = await request.send();
+        response = await http.Response.fromStream(streamedResponse);
+      } else {
+        final formData = FormData({
+          'name': customer.name ?? '',
+          'vat': customer.vat ?? '',
+          'address': customer.address ?? '',
+          if (customer.latitude != null) 'latitude': customer.latitude.toString(),
+          if (customer.longitude != null) 'longitude': customer.longitude.toString(),
+          'identification_type': customer.identificationType ?? '',
+          'phone': customer.phone ?? '',
+          'email': customer.email ?? '',
+          'notes': customer.notes ?? '',
+        });
+        Response res = await post('$url/customers', formData, headers: {
           'Accept': 'application/json',
           'Authorization': 'Bearer $_token',
-        },
-      );
-      
+        });
+        response = http.Response(res.body?.toString() ?? '{}', res.statusCode ?? 0);
+      }
+
       print('📥 Status Code: ${response.statusCode}');
       print('📥 Response Body: ${response.body}');
 
-      if (response.body == null) {
-        return ResponseApi(
-          success: false,
-          message: 'No se pudo ejecutar la petición',
-        );
+      if (response.body.isEmpty) {
+        return ResponseApi(success: false, message: 'No se pudo ejecutar la petición');
       }
-
-      ResponseApi responseApi = ResponseApi.fromJson(response.body);
-      return responseApi;
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      return ResponseApi.fromJson(body);
     } catch (e) {
       print('❌ Error creando cliente: $e');
-      return ResponseApi(
-        success: false,
-        message: 'Error: $e',
-      );
+      return ResponseApi(success: false, message: 'Error: $e');
     }
   }
 
-  Future<ResponseApi> updateCustomer(Customer customer) async {
+  Future<ResponseApi> updateCustomer(Customer customer, {File? photoFile}) async {
     _initializeToken();
+    if (_token == null || _token!.isEmpty) {
+      return ResponseApi(success: false, message: 'Token no disponible');
+    }
     try {
       print('🔄 Actualizando cliente: ${customer.id}');
-      print('📤 Datos enviados: ${customer.toJson()}');
+      print('📤 Foto: ${photoFile != null ? photoFile.path : "sin foto"}');
       print('🌐 URL: $url/customers/${customer.id}');
-      
-      // Crear FormData como en el proyecto React
-      final formData = FormData({
-        'name': customer.name ?? '',
-        'vat': customer.vat ?? '',
-        'address': customer.address ?? '',
-        'identification_type': customer.identificationType ?? '',
-        'phone': customer.phone ?? '',
-        'email': customer.email ?? '',
-        'notes': customer.notes ?? '',
-        '_method': 'PUT',
-      });
-      
-      print('🔍 DEBUG - FormData creado:');
-      formData.fields.forEach((field) {
-        print('  ${field.key}: ${field.value}');
-      });
-      
-      Response response = await post(
-        '$url/customers/${customer.id}',
-        formData,
-        headers: {
+
+      http.Response response;
+      if (photoFile != null) {
+        final ext = photoFile.path.split('.').last.toLowerCase();
+        if (!['jpg', 'jpeg', 'png', 'webp'].contains(ext)) {
+          return ResponseApi(success: false, message: 'La foto debe ser jpg, jpeg, png o webp');
+        }
+        // Leer bytes para evitar problemas con archivos temporales del image_picker
+        final bytes = await photoFile.readAsBytes();
+        if (bytes.isEmpty) {
+          return ResponseApi(success: false, message: 'No se pudo leer la imagen seleccionada');
+        }
+        final contentType = MediaType('image', ext == 'jpg' ? 'jpeg' : ext);
+        var request = http.MultipartRequest('POST', Uri.parse('$url/customers/${customer.id}'));
+        request.headers['Authorization'] = 'Bearer $_token';
+        request.headers['Accept'] = 'application/json';
+        // _method primero para method spoofing de Laravel (PUT con multipart)
+        request.fields['_method'] = 'PUT';
+        request.fields['name'] = customer.name ?? '';
+        request.fields['vat'] = customer.vat ?? '';
+        request.fields['address'] = customer.address ?? '';
+        request.fields['identification_type'] = customer.identificationType ?? '';
+        request.fields['phone'] = customer.phone ?? '';
+        request.fields['email'] = customer.email ?? '';
+        request.fields['notes'] = customer.notes ?? '';
+        if (customer.latitude != null) request.fields['latitude'] = customer.latitude.toString();
+        if (customer.longitude != null) request.fields['longitude'] = customer.longitude.toString();
+        request.files.add(http.MultipartFile.fromBytes(
+          'photo',
+          bytes,
+          filename: 'photo.$ext',
+          contentType: contentType,
+        ));
+        print('📤 Enviando foto: ${bytes.length} bytes, tipo: $contentType');
+        var streamedResponse = await request.send();
+        response = await http.Response.fromStream(streamedResponse);
+      } else {
+        final formData = FormData({
+          'name': customer.name ?? '',
+          'vat': customer.vat ?? '',
+          'address': customer.address ?? '',
+          if (customer.latitude != null) 'latitude': customer.latitude.toString(),
+          if (customer.longitude != null) 'longitude': customer.longitude.toString(),
+          'identification_type': customer.identificationType ?? '',
+          'phone': customer.phone ?? '',
+          'email': customer.email ?? '',
+          'notes': customer.notes ?? '',
+          '_method': 'PUT',
+        });
+        Response res = await post('$url/customers/${customer.id}', formData, headers: {
           'Accept': 'application/json',
           'Authorization': 'Bearer $_token',
-        },
-      );
-      
+        });
+        print('📥 Status Code: ${res.statusCode}');
+        print('📥 Response Body: ${res.body}');
+        // GetConnect devuelve body ya decodificado como Map; no usar toString() (genera JSON inválido)
+        Map<String, dynamic> body;
+        if (res.body is Map) {
+          body = Map<String, dynamic>.from(res.body as Map);
+        } else if (res.bodyString != null && res.bodyString!.isNotEmpty) {
+          body = jsonDecode(res.bodyString!) as Map<String, dynamic>;
+        } else {
+          return ResponseApi(success: false, message: 'No se pudo ejecutar la petición');
+        }
+        final responseApi = ResponseApi.fromJson(body);
+        if ((res.statusCode ?? 0) == 422 && body['errors'] is Map) {
+          final errors = body['errors'] as Map<String, dynamic>;
+          if (errors['photo'] != null) {
+            final photoErrors = errors['photo'];
+            final msg = photoErrors is List && photoErrors.isNotEmpty
+                ? photoErrors.first.toString()
+                : photoErrors.toString();
+            return ResponseApi(success: false, message: 'Foto: $msg');
+          }
+        }
+        return responseApi;
+      }
+
+      // Rama con foto: response es http.Response con body String
       print('📥 Status Code: ${response.statusCode}');
       print('📥 Response Body: ${response.body}');
 
-      if (response.body == null) {
-        return ResponseApi(
-          success: false,
-          message: 'No se pudo ejecutar la petición',
-        );
+      if (response.body.isEmpty) {
+        return ResponseApi(success: false, message: 'No se pudo ejecutar la petición');
       }
-
-      ResponseApi responseApi = ResponseApi.fromJson(response.body);
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final responseApi = ResponseApi.fromJson(body);
+      // Si hay error de validación (422), extraer mensaje de photo si existe
+      if (response.statusCode == 422 && body['errors'] is Map) {
+        final errors = body['errors'] as Map<String, dynamic>;
+        if (errors['photo'] != null) {
+          final photoErrors = errors['photo'];
+          final msg = photoErrors is List && photoErrors.isNotEmpty
+              ? photoErrors.first.toString()
+              : photoErrors.toString();
+          return ResponseApi(success: false, message: 'Foto: $msg');
+        }
+      }
       return responseApi;
     } catch (e) {
       print('❌ Error actualizando cliente: $e');
-      return ResponseApi(
-        success: false,
-        message: 'Error: $e',
-      );
+      return ResponseApi(success: false, message: 'Error: $e');
     }
   }
 

@@ -20,6 +20,11 @@ class HomePage extends StatelessWidget {
         elevation: 0,
         actions: [
           IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Configuración',
+            onPressed: () => Get.toNamed('/config'),
+          ),
+          IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () {
               Get.dialog(
@@ -123,7 +128,7 @@ class HomePage extends StatelessWidget {
                 
                 const SizedBox(height: 20),
                 
-                // Grid de módulos
+                // Grid de módulos (temporalmente solo Clientes y Préstamos)
                 Expanded(
                   child: GridView.count(
                     crossAxisCount: 2,
@@ -141,41 +146,13 @@ class HomePage extends StatelessWidget {
                       ),
                       _buildModuleCard(
                         context,
-                        'Términos',
-                        Icons.schedule,
-                        Colors.purple,
-                        '/admin/home',
-                        tabIndex: 2,
-                      ),
-                      _buildModuleCard(
-                        context,
                         'Préstamos',
                         Icons.account_balance,
                         Colors.indigo,
                         '/admin/home',
                         tabIndex: 0,
                       ),
-                      _buildModuleCard(
-                        context,
-                        'Impuestos',
-                        Icons.receipt,
-                        Colors.red,
-                        '/admin/taxes/list',
-                      ),
-                      _buildModuleCard(
-                        context,
-                        'Grupos',
-                        Icons.group,
-                        Colors.teal,
-                        '/admin/groups/list',
-                      ),
-                      _buildModuleCard(
-                        context,
-                        'Períodos',
-                        Icons.calendar_month,
-                        Colors.cyan,
-                        '/admin/periods/list',
-                      ),
+                      // Temporalmente ocultos: Términos, Impuestos, Grupos, Períodos
                     ],
                   ),
                 ),

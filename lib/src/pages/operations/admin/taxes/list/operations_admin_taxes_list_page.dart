@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../../../models/tax.dart';
+import '../../../../home/home_page.dart';
 import 'operations_admin_taxes_list_controller.dart';
 
 class OperationsAdminTaxesListPage extends StatelessWidget {
@@ -11,7 +12,17 @@ class OperationsAdminTaxesListPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    void _goHome() {
+      // Ir al menú principal: limpia la pila y muestra HomePage
+      Get.offAll(() => const HomePage());
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _goHome();
+      },
+      child: Scaffold(
       body: Column(
         children: [
           // Header (sin AppBar para evitar dobles flechas si se integra en otro Scaffold)
@@ -21,7 +32,7 @@ class OperationsAdminTaxesListPage extends StatelessWidget {
               color: Colors.white,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.grey.withAlpha(26),
+                  color: Colors.grey.withOpacity(0.1),
                   spreadRadius: 1,
                   blurRadius: 2,
                   offset: const Offset(0, 2),
@@ -30,10 +41,13 @@ class OperationsAdminTaxesListPage extends StatelessWidget {
             ),
             child: Row(
               children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  tooltip: 'Volver',
-                  onPressed: () => Get.back(),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _goHome,
+                  child: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(Icons.arrow_back),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 const Text(
@@ -85,6 +99,7 @@ class OperationsAdminTaxesListPage extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: const Text('Crear Impuesto'),
       ),
+    ),
     );
   }
 

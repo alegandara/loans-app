@@ -4,8 +4,8 @@ import 'package:get_storage/get_storage.dart';
 class ConfigProvider extends GetxController {
   static const String _storageKey = 'backend_url';
   static const String _migoTokenKey = 'migo_api_token';
-  // Remover URL hardcodeada por defecto
-  
+  static const String _defaultMigoToken = '4OGlq19szdo4qZM1Sfquw3CMWnPo1VGp3jYAJs6KO3oZCOQnQMnyNBIGxk6J';
+
   final GetStorage _storage = GetStorage();
   RxString backendUrl = ''.obs;
   RxString migoApiToken = ''.obs;
@@ -33,7 +33,7 @@ class ConfigProvider extends GetxController {
     if (savedMigoToken != null && savedMigoToken.toString().isNotEmpty) {
       migoApiToken.value = savedMigoToken.toString();
     } else {
-      migoApiToken.value = '';
+      migoApiToken.value = _defaultMigoToken;
     }
   }
   
@@ -71,6 +71,15 @@ class ConfigProvider extends GetxController {
     }
     return '${backendUrl.value}api/v1';
   }
+
+  /// URL base para storage (fotos, etc.): https://dominio.com
+  String get storageBaseUrl {
+    if (backendUrl.value.isEmpty) return '';
+    String base = backendUrl.value;
+    if (base.endsWith('/')) base = base.substring(0, base.length - 1);
+    base = base.replaceAll(RegExp(r'/api/v1/?$'), '');
+    return base;
+  }
   
   // Resetear a URL por defecto
   Future<void> resetToDefault() async {
@@ -78,7 +87,7 @@ class ConfigProvider extends GetxController {
   }
 
   Future<void> clearMigoApiToken() async {
-    migoApiToken.value = '';
+    migoApiToken.value = _defaultMigoToken;
     await _storage.remove(_migoTokenKey);
   }
   

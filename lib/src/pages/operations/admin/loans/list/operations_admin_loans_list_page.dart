@@ -12,26 +12,43 @@ class OperationsAdminLoansListPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-        appBar: AppBar(
-          title: const Text('Préstamos'),
-          backgroundColor: Colors.indigo[600],
-          foregroundColor: Colors.white,
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Refrescar',
-              onPressed: () => con.loadLoans(),
-            ),
-            IconButton(
-              icon: const Icon(Icons.filter_list),
-              tooltip: 'Filtros',
-              onPressed: () => _showFiltersDialog(context, con),
-            ),
-          ],
-        ),
         body: Column(
           children: [
-            // Estadísticas
+          // Header como Clientes (una sola barra, sin AppBar duplicado)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.grey.withOpacity(0.1),
+                  spreadRadius: 1,
+                  blurRadius: 2,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                const Text(
+                  'Préstamos',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.filter_list),
+                  tooltip: 'Filtros',
+                  onPressed: () => _showFiltersDialog(context, con),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.refresh),
+                  tooltip: 'Refrescar',
+                  onPressed: () => con.loadLoans(),
+                ),
+              ],
+            ),
+          ),
+          // Estadísticas
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: GetBuilder<OperationsAdminLoansListController>(
@@ -80,7 +97,7 @@ class OperationsAdminLoansListPage extends StatelessWidget {
                 ),
               ),
             ),
-            // Lista de préstamos
+          // Lista de préstamos
             Expanded(
               child: _buildLoanList(),
             ),
@@ -231,14 +248,20 @@ class OperationsAdminLoansListPage extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Row(
                 children: [
-                  Text(
-                    'Monto: ${currencyFormat.format(loan.loanAmount ?? 0)}',
-                    style: TextStyle(color: Colors.green[700], fontWeight: FontWeight.w500),
+                  Flexible(
+                    child: Text(
+                      'Monto: ${currencyFormat.format(loan.loanAmount ?? 0)}',
+                      style: TextStyle(color: Colors.green[700], fontWeight: FontWeight.w500),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   const SizedBox(width: 16),
-                  Text(
-                    'Total: ${currencyFormat.format(loan.totalAmount ?? 0)}',
-                    style: TextStyle(color: Colors.blue[700], fontWeight: FontWeight.w500),
+                  Flexible(
+                    child: Text(
+                      'Total: ${currencyFormat.format(loan.totalAmount ?? 0)}',
+                      style: TextStyle(color: Colors.blue[700], fontWeight: FontWeight.w500),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
@@ -247,14 +270,20 @@ class OperationsAdminLoansListPage extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Row(
                 children: [
-                  Text(
-                    'Pagado: ${currencyFormat.format(loan.payments ?? 0)}',
-                    style: TextStyle(color: Colors.green[600], fontSize: 12),
+                  Flexible(
+                    child: Text(
+                      'Pagado: ${currencyFormat.format(loan.payments ?? 0)}',
+                      style: TextStyle(color: Colors.green[600], fontSize: 12),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   const SizedBox(width: 16),
-                  Text(
-                    'Saldo: ${currencyFormat.format(loan.balance ?? 0)}',
-                    style: TextStyle(color: Colors.orange[700], fontSize: 12, fontWeight: FontWeight.bold),
+                  Flexible(
+                    child: Text(
+                      'Saldo: ${currencyFormat.format(loan.balance ?? 0)}',
+                      style: TextStyle(color: Colors.orange[700], fontSize: 12, fontWeight: FontWeight.bold),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),

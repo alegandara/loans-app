@@ -1,5 +1,10 @@
+import 'dart:io';
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:geocoding/geocoding.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../../models/customer.dart';
 import '../../../../../models/response_api.dart';
 import '../../../../../providers/customers_provider.dart';
@@ -20,7 +25,11 @@ class OperationsAdminCustomersEditController extends GetxController {
   // Variables observables
   RxBool isLoading = false.obs;
   RxBool isSearching = false.obs;
+  RxBool isGettingLocation = false.obs;
+  RxnDouble latitude = RxnDouble();
+  RxnDouble longitude = RxnDouble();
   RxString selectedIdentificationType = 'DNI'.obs;
+  Rxn<File> photoFile = Rxn<File>();
   Customer? customer;
   
   // Lista de tipos de identificación
@@ -41,6 +50,8 @@ class OperationsAdminCustomersEditController extends GetxController {
       nameController.text = customer!.name ?? '';
       vatController.text = customer!.vat ?? '';
       addressController.text = customer!.address ?? '';
+      latitude.value = customer!.latitude;
+      longitude.value = customer!.longitude;
       phoneController.text = customer!.phone ?? '';
       emailController.text = customer!.email ?? '';
       notesController.text = customer!.notes ?? '';
@@ -88,6 +99,16 @@ class OperationsAdminCustomersEditController extends GetxController {
     
     if (phoneController.text.trim().isEmpty) {
       Get.snackbar('Error', 'Debes ingresar el teléfono');
+      return false;
+    }
+    
+    if (addressController.text.trim().isEmpty) {
+      Get.snackbar('Error', 'Debes ingresar la dirección');
+      return false;
+    }
+    
+    if (photoFile.value == null && (customer?.photoUrl == null || customer!.photoUrl!.isEmpty)) {
+      Get.snackbar('Error', 'Debes subir una foto del cliente');
       return false;
     }
     
@@ -224,6 +245,152 @@ class OperationsAdminCustomersEditController extends GetxController {
       isSearching.value = false;
     }
   }
+
+  /// Obtener ubicación GPS actual del dispositivo
+  Future<void> getCurrentLocation() async {
+    if (addressController.text.trim().isNotEmpty) {
+      final confirm = await Get.dialog<bool>(
+        AlertDialog(
+          title: const Text('Reemplazar dirección'),
+          content: const Text(
+            'Ya existe una dirección ingresada. ¿Desea reemplazarla por la que obtiene el GPS?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Get.back(result: false),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              onPressed: () => Get.back(result: true),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+              child: const Text('Sí, reemplazar'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
+    isGettingLocation.value = true;
+    try {
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.deniedForever) {
+        Get.snackbar(
+          'Permiso denegado',
+          'Activa la ubicación en Configuración del dispositivo',
+          backgroundColor: Colors.orange,
+          colorText: Colors.white,
+        );
+        return;
+      }
+      if (permission == LocationPermission.denied) {
+        Get.snackbar(
+          'Permiso requerido',
+          'Se necesita permiso de ubicación para obtener las coordenadas',
+          backgroundColor: Colors.orange,
+          colorText: Colors.white,
+        );
+        return;
+      }
+      Position position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+      latitude.value = position.latitude;
+      longitude.value = position.longitude;
+      try {
+        final placemarks = await placemarkFromCoordinates(position.latitude, position.longitude);
+        if (placemarks.isNotEmpty) {
+          final p = placemarks.first;
+          final parts = [
+            p.street,
+            p.subLocality,
+            p.locality,
+            p.administrativeArea,
+            p.country,
+          ].where((s) => s != null && s.isNotEmpty).toList();
+          addressController.text = parts.join(', ');
+        } else {
+          addressController.text = '${position.latitude.toStringAsFixed(6)}, ${position.longitude.toStringAsFixed(6)}';
+        }
+      } catch (_) {
+        addressController.text = '${position.latitude.toStringAsFixed(6)}, ${position.longitude.toStringAsFixed(6)}';
+      }
+      update();
+      Get.snackbar(
+        'Ubicación obtenida',
+        'Lat: ${position.latitude.toStringAsFixed(6)}, Lng: ${position.longitude.toStringAsFixed(6)}',
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+        duration: const Duration(seconds: 2),
+      );
+    } catch (e) {
+      Get.snackbar(
+        'Error',
+        'No se pudo obtener la ubicación: $e',
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
+    } finally {
+      isGettingLocation.value = false;
+    }
+  }
+
+  /// Abre la aplicación de mapas (Google Maps) con la ubicación del cliente.
+  /// Solo debe mostrarse el botón cuando latitude y longitude están definidos.
+  Future<void> openLocationInMaps() async {
+    final lat = latitude.value ?? customer?.latitude;
+    final lng = longitude.value ?? customer?.longitude;
+    if (lat == null || lng == null) return;
+    // geo:0,0?q= funciona en Android; https en iOS/navegador
+    final urls = [
+      Uri.parse('geo:0,0?q=$lat,$lng'),
+      Uri.parse('https://www.google.com/maps?q=$lat,$lng'),
+    ];
+    for (final url in urls) {
+      try {
+        if (await launchUrl(url, mode: LaunchMode.externalApplication)) {
+          return;
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+    Get.snackbar(
+      'Error',
+      'No se pudo abrir la aplicación de mapas',
+      backgroundColor: Colors.orange,
+      colorText: Colors.white,
+    );
+  }
+
+  /// Indica si el cliente tiene ubicación (latitude y longitude) definida.
+  bool get hasLocation => (latitude.value ?? customer?.latitude) != null && (longitude.value ?? customer?.longitude) != null;
+
+  Future<void> pickImage() async {
+    try {
+      final ImagePicker picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 85,
+      );
+      if (image != null) {
+        photoFile.value = File(image.path);
+        update();
+        Get.snackbar('Foto seleccionada', 'Imagen lista para subir', backgroundColor: Colors.green, colorText: Colors.white, duration: const Duration(seconds: 2));
+      }
+    } catch (e) {
+      Get.snackbar('Error', 'No se pudo seleccionar la imagen: $e', backgroundColor: Colors.red, colorText: Colors.white);
+    }
+  }
+
+  void clearPhoto() {
+    photoFile.value = null;
+    update();
+  }
   
   Future<void> updateCustomer() async {
     if (!isValidForm()) return;
@@ -242,32 +409,20 @@ class OperationsAdminCustomersEditController extends GetxController {
         id: customer!.id,
         name: nameController.text.trim(),
         vat: vatController.text.trim(),
-        address: addressController.text.trim(),
+        address: addressController.text.trim().isEmpty ? null : addressController.text.trim(),
+        latitude: latitude.value,
+        longitude: longitude.value,
         identificationType: selectedIdentificationType.value.toLowerCase(),
         phone: phoneController.text.trim(),
         email: emailController.text.trim().isEmpty ? null : emailController.text.trim(),
         notes: notesController.text.trim().isEmpty ? null : notesController.text.trim(),
       );
       
-      // Llamar al provider para actualizar
-      ResponseApi response = await customersProvider.updateCustomer(updatedCustomer);
+      ResponseApi response = await customersProvider.updateCustomer(updatedCustomer, photoFile: photoFile.value);
       
-      if (response.success == true) {
+      if (response.success == true || response.data != null) {
         print('✅ El Cliente fue actualizado exitosamente');
-        Get.snackbar(
-          '✅ Cliente Actualizado',
-          'Los datos del cliente se han guardado correctamente',
-          backgroundColor: Colors.green,
-          colorText: Colors.white,
-          duration: const Duration(seconds: 2),
-          snackPosition: SnackPosition.TOP,
-          margin: const EdgeInsets.all(10),
-          borderRadius: 10,
-        );
-        
-        // Esperar un momento para que se vea el snackbar y luego regresar
-        await Future.delayed(const Duration(milliseconds: 1500));
-        Get.back(result: true); // Regresar con resultado para indicar que se actualizó
+        Get.back(result: true);
       } else {
         Get.snackbar(
           '❌ Error al Actualizar',

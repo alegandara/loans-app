@@ -166,12 +166,12 @@ class OperationsAdminCustomersCreatePage extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     
-                    // Campo Dirección
+                    // Campo Dirección *
                     TextFormField(
                       controller: con.addressController,
-                      maxLines: 3,
+                      maxLines: 2,
                       decoration: InputDecoration(
-                        labelText: 'Dirección (opcional)',
+                        labelText: 'Dirección *',
                         prefixIcon: const Icon(Icons.location_on, color: Colors.green),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -182,6 +182,87 @@ class OperationsAdminCustomersCreatePage extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    Obx(() => ElevatedButton.icon(
+                      onPressed: con.isGettingLocation.value ? null : con.getCurrentLocation,
+                      icon: con.isGettingLocation.value
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation<Color>(Colors.white)),
+                            )
+                          : const Icon(Icons.gps_fixed, color: Colors.white),
+                      label: Text(con.isGettingLocation.value ? 'Obteniendo...' : 'Usar mi ubicación GPS'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.teal,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    )),
+                    Obx(() {
+                      if (!con.hasLocation) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: OutlinedButton.icon(
+                          onPressed: con.openLocationInMaps,
+                          icon: const Icon(Icons.map, size: 20),
+                          label: const Text('Ver en mapa'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.green,
+                            side: const BorderSide(color: Colors.green),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 16),
+                    
+                    // Foto del cliente *
+                    const Text('Foto del cliente *', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                    const SizedBox(height: 8),
+                    Obx(() {
+                      final file = con.photoFile.value;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (file != null)
+                            Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.file(
+                                    file,
+                                    height: 120,
+                                    width: double.infinity,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 8,
+                                  right: 8,
+                                  child: IconButton(
+                                    icon: const Icon(Icons.close, color: Colors.white),
+                                    style: IconButton.styleFrom(backgroundColor: Colors.red),
+                                    onPressed: con.clearPhoto,
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            OutlinedButton.icon(
+                              onPressed: con.pickImage,
+                              icon: const Icon(Icons.add_photo_alternate),
+                              label: const Text('Subir foto'),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                        ],
+                      );
+                    }),
                     const SizedBox(height: 16),
                     
                     // Campo Notas

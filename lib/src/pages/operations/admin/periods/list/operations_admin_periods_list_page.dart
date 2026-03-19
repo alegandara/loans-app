@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../../../models/period.dart';
+import '../../../../home/home_page.dart';
 import 'operations_admin_periods_list_controller.dart';
 
 class OperationsAdminPeriodsListPage extends StatelessWidget {
@@ -14,15 +15,17 @@ class OperationsAdminPeriodsListPage extends StatelessWidget {
     }
     final OperationsAdminPeriodsListController con = Get.find<OperationsAdminPeriodsListController>();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Períodos'),
-        backgroundColor: Colors.cyan[600],
-        foregroundColor: Colors.white,
-      ),
+    void _goHome() => Get.offAll(() => const HomePage());
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _goHome();
+      },
+      child: Scaffold(
       body: Column(
         children: [
-          // Header con título y botón de refrescar
+          // Header con flecha de regreso (una sola)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
@@ -38,12 +41,18 @@ class OperationsAdminPeriodsListPage extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Text(
-                  'Gestión de Períodos',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _goHome,
+                  child: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(Icons.arrow_back),
                   ),
+                ),
+                const SizedBox(width: 6),
+                const Text(
+                  'Períodos',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 const Spacer(),
                 IconButton(
@@ -92,6 +101,7 @@ class OperationsAdminPeriodsListPage extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: const Text('Crear Período'),
       ),
+    ),
     );
   }
 

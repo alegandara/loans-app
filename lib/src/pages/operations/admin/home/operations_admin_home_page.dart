@@ -2,26 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../customers/list/operations_admin_customers_list_page.dart';
 import '../customers/list/operations_admin_customers_list_controller.dart';
-import '../terms/list/operations_admin_terms_list_page.dart';
-import '../terms/list/operations_admin_terms_list_controller.dart';
 import '../loans/list/operations_admin_loans_list_page.dart';
 import '../loans/list/operations_admin_loans_list_controller.dart';
 import 'operations_admin_home_controller.dart';
 
 class OperationsAdminHomePage extends StatelessWidget {
   OperationsAdminHomeController con = Get.put(OperationsAdminHomeController());
-  // Registrar los controladores de las listas una sola vez
+  // Registrar los controladores de las listas una sola vez (temporalmente sin Términos)
   final OperationsAdminCustomersListController customersListCon = Get.put(OperationsAdminCustomersListController(), permanent: true);
-  final OperationsAdminTermsListController termsListCon = Get.put(OperationsAdminTermsListController(), permanent: true);
   final OperationsAdminLoansListController loansListCon = Get.put(OperationsAdminLoansListController(), permanent: true);
 
   @override
   Widget build(BuildContext context) {
-    // Si se pasa un tabIndex como argumento, establecerlo
+    // Si se pasa un tabIndex como argumento, establecerlo (solo 0 o 1: Préstamos, Clientes)
     final arguments = Get.arguments;
     if (arguments != null && arguments is Map && arguments['tabIndex'] != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        con.changeTab(arguments['tabIndex'] as int);
+        final idx = arguments['tabIndex'] as int;
+        con.changeTab(idx.clamp(0, 1));
       });
     }
     
@@ -49,11 +47,11 @@ class OperationsAdminHomePage extends StatelessWidget {
       bottomNavigationBar: _bottomBar(),
       body: Obx(() {
         return IndexedStack(
-          index: con.indexTab.value,
+          index: con.indexTab.value.clamp(0, 1),
           children: [
             OperationsAdminLoansListPage(),       // 0: Préstamos
             OperationsAdminCustomersListPage(),   // 1: Clientes
-            OperationsAdminTermsListPage(),       // 2: Términos
+            // Temporalmente oculto: Términos
           ],
         );
       })
@@ -92,9 +90,9 @@ class OperationsAdminHomePage extends StatelessWidget {
       backgroundColor: Colors.blueGrey,
       selectedItemColor: Colors.white,
       unselectedItemColor: Colors.black,
-      currentIndex: con.indexTab.value,
+      currentIndex: con.indexTab.value.clamp(0, 1),
       onTap: (index) {
-        con.changeTab(index);
+        con.changeTab(index.clamp(0, 1));
       },
       items: const [
         BottomNavigationBarItem(
@@ -105,10 +103,7 @@ class OperationsAdminHomePage extends StatelessWidget {
           icon: Icon(Icons.people),
           label: 'Clientes',
         ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.schedule),
-          label: 'Términos',
-        ),
+        // Temporalmente oculto: Términos
       ],
     ));
   }

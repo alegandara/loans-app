@@ -1,5 +1,10 @@
+import 'dart:io';
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:geocoding/geocoding.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../../models/customer.dart';
 import '../../../../../models/response_api.dart';
 import '../../../../../providers/customers_provider.dart';
@@ -20,7 +25,11 @@ class OperationsAdminCustomersCreateController extends GetxController {
   // Variables observables
   RxBool isLoading = false.obs;
   RxBool isSearching = false.obs;
+  RxBool isGettingLocation = false.obs;
+  RxnDouble latitude = RxnDouble();
+  RxnDouble longitude = RxnDouble();
   RxString selectedIdentificationType = 'DNI'.obs;
+  Rxn<File> photoFile = Rxn<File>();
   
   // Lista de tipos de identificación
   final List<String> identificationTypes = ['DNI', 'RUC', 'CE', 'PASAPORTE'];
@@ -37,11 +46,10 @@ class OperationsAdminCustomersCreateController extends GetxController {
     }
     
     if (vatController.text.trim().isEmpty) {
-      Get.snackbar('Error', 'Debes ingresar el número de identificación');
+      Get.snackbar('Error', 'Debes ingresar el número de identificación (DNI/RUC)');
       return false;
     }
     
-    // Validar longitud según el tipo de identificación
     final String vatNumber = vatController.text.trim();
     if (selectedIdentificationType.value == 'RUC' && vatNumber.length != 11) {
       Get.snackbar('Error', 'El RUC debe tener 11 dígitos');
@@ -58,8 +66,17 @@ class OperationsAdminCustomersCreateController extends GetxController {
       return false;
     }
     
+    if (addressController.text.trim().isEmpty) {
+      Get.snackbar('Error', 'Debes ingresar la dirección');
+      return false;
+    }
+    
+    if (photoFile.value == null) {
+      Get.snackbar('Error', 'Debes subir una foto del cliente');
+      return false;
+    }
+    
     if (emailController.text.trim().isNotEmpty) {
-      // Validar formato de email si se proporciona
       if (!GetUtils.isEmail(emailController.text.trim())) {
         Get.snackbar('Error', 'Debes ingresar un email válido');
         return false;
@@ -67,6 +84,30 @@ class OperationsAdminCustomersCreateController extends GetxController {
     }
     
     return true;
+  }
+
+  Future<void> pickImage() async {
+    try {
+      final ImagePicker picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 85,
+      );
+      if (image != null) {
+        photoFile.value = File(image.path);
+        update();
+        Get.snackbar('Foto seleccionada', 'Imagen lista para subir', backgroundColor: Colors.green, colorText: Colors.white, duration: const Duration(seconds: 2));
+      }
+    } catch (e) {
+      Get.snackbar('Error', 'No se pudo seleccionar la imagen: $e', backgroundColor: Colors.red, colorText: Colors.white);
+    }
+  }
+
+  void clearPhoto() {
+    photoFile.value = null;
+    update();
   }
 
   /// Búsqueda de datos fiscales por RUC o DNI usando Migo API (apps).
@@ -177,7 +218,127 @@ class OperationsAdminCustomersCreateController extends GetxController {
       isSearching.value = false;
     }
   }
-  
+
+  /// Obtener ubicación GPS actual del dispositivo
+  Future<void> getCurrentLocation() async {
+    if (addressController.text.trim().isNotEmpty) {
+      final confirm = await Get.dialog<bool>(
+        AlertDialog(
+          title: const Text('Reemplazar dirección'),
+          content: const Text(
+            'Ya existe una dirección ingresada. ¿Desea reemplazarla por la que obtiene el GPS?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Get.back(result: false),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              onPressed: () => Get.back(result: true),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+              child: const Text('Sí, reemplazar'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
+    isGettingLocation.value = true;
+    try {
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.deniedForever) {
+        Get.snackbar(
+          'Permiso denegado',
+          'Activa la ubicación en Configuración del dispositivo',
+          backgroundColor: Colors.orange,
+          colorText: Colors.white,
+        );
+        return;
+      }
+      if (permission == LocationPermission.denied) {
+        Get.snackbar(
+          'Permiso requerido',
+          'Se necesita permiso de ubicación para obtener las coordenadas',
+          backgroundColor: Colors.orange,
+          colorText: Colors.white,
+        );
+        return;
+      }
+      Position position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+      latitude.value = position.latitude;
+      longitude.value = position.longitude;
+      try {
+        final placemarks = await placemarkFromCoordinates(position.latitude, position.longitude);
+        if (placemarks.isNotEmpty) {
+          final p = placemarks.first;
+          final parts = [
+            p.street,
+            p.subLocality,
+            p.locality,
+            p.administrativeArea,
+            p.country,
+          ].where((s) => s != null && s.isNotEmpty).toList();
+          addressController.text = parts.join(', ');
+        } else {
+          addressController.text = '${position.latitude.toStringAsFixed(6)}, ${position.longitude.toStringAsFixed(6)}';
+        }
+      } catch (_) {
+        addressController.text = '${position.latitude.toStringAsFixed(6)}, ${position.longitude.toStringAsFixed(6)}';
+      }
+      update();
+      Get.snackbar(
+        'Ubicación obtenida',
+        'Lat: ${position.latitude.toStringAsFixed(6)}, Lng: ${position.longitude.toStringAsFixed(6)}',
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+        duration: const Duration(seconds: 2),
+      );
+    } catch (e) {
+      Get.snackbar(
+        'Error',
+        'No se pudo obtener la ubicación: $e',
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
+    } finally {
+      isGettingLocation.value = false;
+    }
+  }
+
+  /// Abre la aplicación de mapas (Google Maps) con la ubicación actual.
+  Future<void> openLocationInMaps() async {
+    final lat = latitude.value;
+    final lng = longitude.value;
+    if (lat == null || lng == null) return;
+    // geo:0,0?q= funciona en Android; https en iOS/navegador
+    final urls = [
+      Uri.parse('geo:0,0?q=$lat,$lng'),
+      Uri.parse('https://www.google.com/maps?q=$lat,$lng'),
+    ];
+    for (final url in urls) {
+      try {
+        if (await launchUrl(url, mode: LaunchMode.externalApplication)) {
+          return;
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+    Get.snackbar(
+      'Error',
+      'No se pudo abrir la aplicación de mapas',
+      backgroundColor: Colors.orange,
+      colorText: Colors.white,
+    );
+  }
+
+  bool get hasLocation => latitude.value != null && longitude.value != null;
+
   Future<void> createCustomer() async {
     if (!isValidForm()) return;
     
@@ -188,23 +349,21 @@ class OperationsAdminCustomersCreateController extends GetxController {
       Customer newCustomer = Customer(
         name: nameController.text.trim(),
         vat: vatController.text.trim(),
-        address: addressController.text.trim(),
+        address: addressController.text.trim().isEmpty ? null : addressController.text.trim(),
+        latitude: latitude.value,
+        longitude: longitude.value,
         identificationType: selectedIdentificationType.value.toLowerCase(),
         phone: phoneController.text.trim(),
         email: emailController.text.trim().isEmpty ? null : emailController.text.trim(),
         notes: notesController.text.trim().isEmpty ? null : notesController.text.trim(),
       );
       
-      // Llamar al provider para crear
-      ResponseApi response = await customersProvider.createCustomer(newCustomer);
+      ResponseApi response = await customersProvider.createCustomer(newCustomer, photoFile: photoFile.value);
       
       if (response.success == true) {
         print('✅ El Cliente fue creado exitosamente');
-        
-        // Regresar a la lista inmediatamente
+        // Regresar al panel admin (contiene la lista de clientes en un tab)
         Get.back(result: true);
-        
-        // El snackbar se mostrará desde la lista cuando detecte el resultado
       } else {
         Get.snackbar(
           '❌ Error al Crear',
