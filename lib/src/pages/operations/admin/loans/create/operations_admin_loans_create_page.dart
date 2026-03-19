@@ -219,7 +219,7 @@ class OperationsAdminLoansCreatePage extends StatelessWidget {
                         );
                         if (date != null) {
                           controller.dateController.text =
-                              DateFormat('yyyy-MM-dd').format(date);
+                              DateFormat('dd-MM-yyyy').format(date);
                         }
                       },
                     ),

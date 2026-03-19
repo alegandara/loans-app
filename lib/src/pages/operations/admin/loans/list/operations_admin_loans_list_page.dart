@@ -3,7 +3,6 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'operations_admin_loans_list_controller.dart';
 import '../../../../../models/loan.dart';
-import '../create/operations_admin_loans_create_page.dart';
 import '../details/operations_admin_loan_details_page.dart';
 
 class OperationsAdminLoansListPage extends StatelessWidget {
@@ -48,29 +47,7 @@ class OperationsAdminLoansListPage extends StatelessWidget {
               ],
             ),
           ),
-          // Estadísticas
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: GetBuilder<OperationsAdminLoansListController>(
-                builder: (con) => Card(
-                  color: Colors.indigo.shade50,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Wrap(
-                      spacing: 12,
-                      runSpacing: 8,
-                      children: [
-                        _statPill('Préstamos', '${con.statsTotalLoans.value}', Colors.indigo),
-                        _statPill('Monto', _money(con.statsLoanAmount.value), Colors.green),
-                        _statPill('Impuestos', _money(con.statsTaxAmount.value), Colors.purple),
-                        _statPill('Total', _money(con.statsTotalAmount.value), Colors.blue),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // Barra de búsqueda
+          // Barra de búsqueda
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: GetBuilder<OperationsAdminLoansListController>(
@@ -102,17 +79,6 @@ class OperationsAdminLoansListPage extends StatelessWidget {
               child: _buildLoanList(),
             ),
           ],
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          heroTag: "loans_fab",
-          onPressed: () async {
-            await Get.to(() => const OperationsAdminLoansCreatePage());
-            con.loadLoans();
-          },
-          backgroundColor: Colors.indigo[600],
-          foregroundColor: Colors.white,
-          icon: const Icon(Icons.add),
-          label: const Text('Crear Préstamo'),
         ),
     );
   }
@@ -166,12 +132,6 @@ class OperationsAdminLoansListPage extends StatelessWidget {
                   'No hay préstamos registrados',
                   style: TextStyle(fontSize: 18, color: Colors.grey[600]),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'Presiona el botón + para crear un nuevo préstamo',
-                  style: TextStyle(fontSize: 14, color: Colors.grey[500]),
-                  textAlign: TextAlign.center,
-                ),
               ],
             ),
           );
@@ -201,7 +161,7 @@ class OperationsAdminLoansListPage extends StatelessWidget {
         return ListView.separated(
           itemCount: con.filteredLoans.length,
           separatorBuilder: (_, __) => const Divider(height: 1),
-          padding: const EdgeInsets.only(bottom: 80, left: 16, right: 16),
+          padding: const EdgeInsets.only(bottom: 16, left: 16, right: 16),
           itemBuilder: (context, index) {
             final loan = con.filteredLoans[index];
             return _buildLoanCard(context, loan, con);
@@ -303,7 +263,7 @@ class OperationsAdminLoansListPage extends StatelessWidget {
           children: [
             _buildStatusChip(loan.status),
             IconButton(
-              icon: const Icon(Icons.list_alt, color: Colors.teal, size: 22),
+              icon: const Icon(Icons.list_alt, color: Colors.green, size: 22),
               tooltip: 'Ver cuotas',
               onPressed: () async {
                 await Get.to(
@@ -311,20 +271,6 @@ class OperationsAdminLoansListPage extends StatelessWidget {
                   arguments: loan,
                 );
               },
-            ),
-            IconButton(
-              icon: const Icon(Icons.edit, color: Colors.blue, size: 22),
-              onPressed: () async {
-                await Get.to(
-                  () => const OperationsAdminLoansCreatePage(),
-                  arguments: loan,
-                );
-                con.loadLoans();
-              },
-            ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.red, size: 22),
-              onPressed: () => con.deleteLoan(loan.id!),
             ),
           ],
         ),
@@ -344,7 +290,7 @@ class OperationsAdminLoansListPage extends StatelessWidget {
       case 'in process':
       case 'in_process':
         color = Colors.blue;
-        text = 'En proceso';
+        text = 'P';
         break;
       case 'close':
       case 'closed':
@@ -377,31 +323,21 @@ class OperationsAdminLoansListPage extends StatelessWidget {
   String _formatDate(String dateString) {
     try {
       final date = DateTime.parse(dateString);
-      return DateFormat('dd/MM/yyyy').format(date);
+      return DateFormat('dd-MM-yyyy').format(date);
     } catch (e) {
       return dateString;
     }
   }
 
-  Widget _statPill(String label, String value, MaterialColor color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.shade50,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.shade200),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('$label: ', style: TextStyle(color: color.shade800)),
-          Text(value, style: TextStyle(color: color.shade800, fontWeight: FontWeight.bold)),
-        ],
-      ),
-    );
+  String _formatDateDisplay(String? s) {
+    if (s == null || s.trim().isEmpty) return '';
+    try {
+      final d = DateTime.parse(s.split(' ').first);
+      return DateFormat('dd-MM-yyyy').format(d);
+    } catch (_) {
+      return s;
+    }
   }
-
-  String _money(double v) => NumberFormat.currency(symbol: '\$', decimalDigits: 2).format(v);
 
   void _showFiltersDialog(
     BuildContext context,
@@ -525,14 +461,7 @@ class OperationsAdminLoansListPage extends StatelessWidget {
               )),
               const SizedBox(height: 16),
               // Filtro por fecha desde
-              TextField(
-                decoration: const InputDecoration(
-                  labelText: 'Fecha desde',
-                  border: OutlineInputBorder(),
-                  suffixIcon: Icon(Icons.calendar_today),
-                ),
-                controller: TextEditingController(text: con.filterDateFrom.value),
-                readOnly: true,
+              Obx(() => InkWell(
                 onTap: () async {
                   final date = await showDatePicker(
                     context: context,
@@ -545,17 +474,22 @@ class OperationsAdminLoansListPage extends StatelessWidget {
                         DateFormat('yyyy-MM-dd').format(date);
                   }
                 },
-              ),
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Fecha desde',
+                    border: OutlineInputBorder(),
+                    suffixIcon: Icon(Icons.calendar_today),
+                  ),
+                  child: Text(
+                    con.filterDateFrom.value.isEmpty
+                        ? 'Seleccionar fecha'
+                        : _formatDateDisplay(con.filterDateFrom.value),
+                  ),
+                ),
+              )),
               const SizedBox(height: 16),
               // Filtro por fecha hasta
-              TextField(
-                decoration: const InputDecoration(
-                  labelText: 'Fecha hasta',
-                  border: OutlineInputBorder(),
-                  suffixIcon: Icon(Icons.calendar_today),
-                ),
-                controller: TextEditingController(text: con.filterDateTo.value),
-                readOnly: true,
+              Obx(() => InkWell(
                 onTap: () async {
                   final date = await showDatePicker(
                     context: context,
@@ -568,7 +502,19 @@ class OperationsAdminLoansListPage extends StatelessWidget {
                         DateFormat('yyyy-MM-dd').format(date);
                   }
                 },
-              ),
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Fecha hasta',
+                    border: OutlineInputBorder(),
+                    suffixIcon: Icon(Icons.calendar_today),
+                  ),
+                  child: Text(
+                    con.filterDateTo.value.isEmpty
+                        ? 'Seleccionar fecha'
+                        : _formatDateDisplay(con.filterDateTo.value),
+                  ),
+                ),
+              )),
             ],
           ),
         ),

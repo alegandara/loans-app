@@ -127,7 +127,8 @@ class OperationsAdminLoansListController extends GetxController {
   void loadLoans() async {
     loading.value = true;
     errorMessage.value = '';
-    
+    update(); // GetBuilder no escucha .obs; mostrar spinner de inmediato
+
     try {
       Map<String, dynamic> params = {
         'page': currentPage.value,
@@ -178,6 +179,7 @@ class OperationsAdminLoansListController extends GetxController {
       filteredLoans.clear();
     } finally {
       loading.value = false;
+      update(); // GetBuilder no escucha .obs; forzar rebuild al terminar
     }
   }
 

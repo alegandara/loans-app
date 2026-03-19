@@ -26,7 +26,7 @@ class OperationsAdminHomePage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Panel Administrativo',
+          'Panel',
           style: TextStyle(color: Colors.white),
         ),
         backgroundColor: Colors.blueGrey,

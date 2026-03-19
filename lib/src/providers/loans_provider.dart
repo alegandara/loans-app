@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import '../models/loan.dart';
 import '../models/loan_detail.dart';
 import '../models/response_api.dart';
@@ -10,6 +13,22 @@ class LoansProvider extends GetConnect {
   String get url {
     final configProvider = Get.find<ConfigProvider>();
     return configProvider.apiUrl;
+  }
+
+  String get _storageBaseUrl {
+    final configProvider = Get.find<ConfigProvider>();
+    return configProvider.storageBaseUrl;
+  }
+
+  void _ensureImagePayUrl(LoanDetail d) {
+    final base = _storageBaseUrl;
+    if (base.isEmpty) return;
+    final current = d.imagePayUrl ?? '';
+    if (current.startsWith('http://') || current.startsWith('https://')) return;
+    final path = (d.imagePay ?? current);
+    if (path.isEmpty) return;
+    final p = path.startsWith('/') ? path.substring(1) : path;
+    d.imagePayUrl = p.startsWith('storage/') ? '$base/$p' : '$base/storage/$p';
   }
 
   String? _token;
@@ -293,7 +312,12 @@ class LoansProvider extends GetConnect {
           }
         }
 
-        return dataList.map((e) => LoanDetail.fromJson(e)).toList();
+        final list = dataList.map((e) {
+          final d = LoanDetail.fromJson(e);
+          _ensureImagePayUrl(d);
+          return d;
+        }).toList();
+        return list;
       }
       return [];
     } catch (e) {
@@ -330,14 +354,47 @@ class LoansProvider extends GetConnect {
     }
   }
 
-  Future<ResponseApi> updateLoanDetail(int id, LoanDetail detail) async {
+  Future<ResponseApi> updateLoanDetail(int id, LoanDetail detail, {File? imagePayFile}) async {
     _initializeToken();
-    
     if (_token == null || _token!.isEmpty) {
       return ResponseApi(success: false, message: 'Token no disponible');
     }
 
     try {
+      if (imagePayFile != null) {
+        final bytes = await imagePayFile.readAsBytes();
+        if (bytes.isEmpty) {
+          return ResponseApi(success: false, message: 'No se pudo leer la imagen');
+        }
+        final ext = imagePayFile.path.split('.').last.toLowerCase();
+        if (!['jpg', 'jpeg', 'png', 'webp'].contains(ext)) {
+          return ResponseApi(success: false, message: 'La imagen debe ser jpg, jpeg, png o webp');
+        }
+        final contentType = MediaType('image', ext == 'jpg' ? 'jpeg' : ext);
+        var request = http.MultipartRequest('POST', Uri.parse('$url/loans-details/$id'));
+        request.headers['Authorization'] = 'Bearer $_token';
+        request.headers['Accept'] = 'application/json';
+        request.fields['_method'] = 'PUT';
+        request.fields['real_pay'] = (detail.realPay ?? 0).toString();
+        request.fields['real_pay_day'] = detail.realPayDay ?? '';
+        request.fields['days_late'] = (detail.daysLate ?? 0).toString();
+        request.fields['amount_to_pay'] = (detail.amountToPay ?? 0).toString();
+        if (detail.grossPayment != null) request.fields['gross_payment'] = detail.grossPayment!.toString();
+        request.files.add(http.MultipartFile.fromBytes(
+          'image_pay',
+          bytes,
+          filename: 'image_pay.$ext',
+          contentType: contentType,
+        ));
+        var streamedResponse = await request.send();
+        final response = await http.Response.fromStream(streamedResponse);
+        if (response.body.isEmpty) {
+          return ResponseApi(success: false, message: 'No se recibió respuesta del servidor');
+        }
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        return ResponseApi.fromJson(body);
+      }
+
       Response response = await put(
         '$url/loans-details/$id',
         jsonEncode(detail.toRequestJson()),
@@ -351,8 +408,61 @@ class LoansProvider extends GetConnect {
       if (response.body == null) {
         return ResponseApi(success: false, message: 'No se recibió respuesta del servidor');
       }
+      final body = response.body is Map
+          ? Map<String, dynamic>.from(response.body as Map)
+          : jsonDecode(response.body.toString()) as Map<String, dynamic>;
+      return ResponseApi.fromJson(body);
+    } catch (e) {
+      return ResponseApi(success: false, message: 'Error: $e');
+    }
+  }
 
-      return ResponseApi.fromJson(response.body);
+  Future<ResponseApi> revertLoanDetailPayment(int id, {bool hasImage = false}) async {
+    _initializeToken();
+    if (_token == null || _token!.isEmpty) {
+      return ResponseApi(success: false, message: 'Token no disponible');
+    }
+
+    try {
+      if (hasImage) {
+        var request = http.MultipartRequest('POST', Uri.parse('$url/loans-details/$id'));
+        request.headers['Authorization'] = 'Bearer $_token';
+        request.headers['Accept'] = 'application/json';
+        request.fields['_method'] = 'PUT';
+        request.fields['real_pay'] = '0';
+        request.fields['real_pay_day'] = '';
+        request.fields['days_late'] = '0';
+        request.fields['delete_image_pay'] = '1';
+        var streamedResponse = await request.send();
+        final response = await http.Response.fromStream(streamedResponse);
+        if (response.body.isEmpty) {
+          return ResponseApi(success: false, message: 'No se recibió respuesta del servidor');
+        }
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        return ResponseApi.fromJson(body);
+      }
+
+      Response response = await put(
+        '$url/loans-details/$id',
+        jsonEncode({
+          'real_pay': 0,
+          'real_pay_day': null,
+          'days_late': 0,
+        }),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $_token',
+        },
+      );
+
+      if (response.body == null) {
+        return ResponseApi(success: false, message: 'No se recibió respuesta del servidor');
+      }
+      final body = response.body is Map
+          ? Map<String, dynamic>.from(response.body as Map)
+          : jsonDecode(response.body.toString()) as Map<String, dynamic>;
+      return ResponseApi.fromJson(body);
     } catch (e) {
       return ResponseApi(success: false, message: 'Error: $e');
     }

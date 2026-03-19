@@ -12,6 +12,7 @@ import '../../../../../providers/periods_provider.dart';
 import '../../../../../providers/terms_provider.dart';
 import '../../../../../models/loan_detail.dart';
 import 'package:intl/intl.dart';
+import '../../../../../utils/date_format.dart';
 
 class OperationsAdminLoansCreateController extends GetxController {
   final LoansProvider loansProvider = LoansProvider();
@@ -61,8 +62,7 @@ class OperationsAdminLoansCreateController extends GetxController {
   }
 
   void _initializeDate() {
-    final now = DateTime.now();
-    dateController.text = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    dateController.text = DateFormat('dd-MM-yyyy').format(DateTime.now());
   }
 
   void _loadLoanData() {
@@ -75,7 +75,9 @@ class OperationsAdminLoansCreateController extends GetxController {
     
     loanAmountController.text = editingLoan!.loanAmount?.toString() ?? '';
     quotasController.text = editingLoan!.quotas?.toString() ?? '';
-    dateController.text = editingLoan!.date ?? dateController.text;
+    dateController.text = editingLoan!.date != null && editingLoan!.date!.isNotEmpty
+        ? _formatDateDisplay(editingLoan!.date!)
+        : dateController.text;
 
     _calculateAmounts();
   }
@@ -233,7 +235,7 @@ class OperationsAdminLoansCreateController extends GetxController {
         termId: selectedTermId.value.isNotEmpty ? int.parse(selectedTermId.value) : null,
         groupId: groupId,
         quotas: quotas,
-        date: dateController.text,
+        date: toApiDate(dateController.text),
         loanAmount: loanAmount,
         taxAmount: taxAmount.value,
         totalAmount: totalAmount.value,
@@ -440,13 +442,11 @@ class OperationsAdminLoansCreateController extends GetxController {
     }
   }
 
-  DateTime? _parseDate(String s) {
-    try {
-      final d = DateTime.parse(s);
-      return DateTime(d.year, d.month, d.day);
-    } catch (_) {
-      return null;
-    }
+  DateTime? _parseDate(String s) => parseDate(s);
+
+  String _formatDateDisplay(String s) {
+    final d = parseDate(s);
+    return d != null ? DateFormat('dd-MM-yyyy').format(d) : s;
   }
 
   @override

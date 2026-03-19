@@ -1,8 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../../../models/loan_detail.dart';
+import '../../../../../providers/config_provider.dart';
 import 'operations_admin_loan_details_controller.dart';
 
 class OperationsAdminLoanDetailsPage extends StatelessWidget {
@@ -125,6 +128,8 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
     final paid = (d.realPay ?? 0) > 0;
     final day = _formatDate(d.payDay);
     final realDay = _formatDate(d.realPayDay);
+    final hasProofImage = (d.imagePay != null && d.imagePay!.isNotEmpty) ||
+        (d.imagePayUrl != null && d.imagePayUrl!.isNotEmpty);
 
     return ListTile(
       leading: CircleAvatar(
@@ -143,6 +148,12 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
       trailing: Wrap(
         spacing: 4,
         children: [
+          if (hasProofImage)
+            IconButton(
+              tooltip: 'Ver comprobante',
+              icon: const Icon(Icons.image, color: Colors.teal),
+              onPressed: () => _showImageDialog(con, d),
+            ),
           IconButton(
             tooltip: paid ? 'Revertir pago' : 'Recibir pago',
             icon: Icon(paid ? Icons.undo : Icons.payments, color: paid ? Colors.orange : Colors.blue),
@@ -166,11 +177,6 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
               }
             },
           ),
-          IconButton(
-            tooltip: 'Eliminar línea',
-            icon: const Icon(Icons.delete_outline, color: Colors.red),
-            onPressed: () => con.deleteDetail(d),
-          ),
         ],
       ),
     );
@@ -178,45 +184,79 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
 
   Future<void> _showReceiveDialog(OperationsAdminLoanDetailsController con, LoanDetail d) async {
     final amountCtrl = TextEditingController(text: (d.pay ?? 0).toString());
+    final grossCtrl = TextEditingController();
     DateTime selected = DateTime.now();
+    File? imageFile;
 
     await Get.dialog(
       AlertDialog(
-        title: const Text('Recibir pago'),
+        title: Text('Recibir pago - Línea ${d.line ?? ''}'),
         content: StatefulBuilder(
           builder: (context, setState) {
             return SizedBox(
               width: 420,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: amountCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Monto recibido (real_pay) *',
-                      border: OutlineInputBorder(),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: amountCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Monto recibido (real_pay) *',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Fecha de pago (real_pay_day)'),
-                    subtitle: Text(DateFormat('yyyy-MM-dd').format(selected)),
-                    trailing: const Icon(Icons.calendar_today),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: selected,
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime(2100),
-                      );
-                      if (picked != null) {
-                        setState(() => selected = picked);
-                      }
-                    },
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: grossCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Pago en bruto (gross_payment) - opcional',
+                        hintText: 'Cuando paga varias cuotas juntas',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Fecha de pago (real_pay_day) *'),
+                      subtitle: Text(DateFormat('dd-MM-yyyy').format(selected)),
+                      trailing: const Icon(Icons.calendar_today),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: selected,
+                          firstDate: DateTime(2000),
+                          lastDate: DateTime(2100),
+                        );
+                        if (picked != null) {
+                          setState(() => selected = picked);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    const Text('Comprobante de pago (opcional)', style: TextStyle(fontSize: 12)),
+                    const SizedBox(height: 4),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final picker = ImagePicker();
+                        final x = await picker.pickImage(
+                          source: ImageSource.gallery,
+                          maxWidth: 1920,
+                          maxHeight: 1920,
+                          imageQuality: 85,
+                        );
+                        if (x != null) {
+                          setState(() => imageFile = File(x.path));
+                        }
+                      },
+                      icon: Icon(imageFile != null ? Icons.check_circle : Icons.add_photo_alternate),
+                      label: Text(imageFile != null ? 'Imagen seleccionada' : 'Subir imagen'),
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -231,8 +271,16 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
                 Get.snackbar('Error', 'Monto inválido', backgroundColor: Colors.red, colorText: Colors.white);
                 return;
               }
+              final grossRaw = grossCtrl.text.trim().replaceAll(',', '.');
+              final gross = grossRaw.isEmpty ? null : double.tryParse(grossRaw);
               Get.back();
-              await con.receivePayment(detail: d, realPay: value, realPayDay: selected);
+              await con.receivePayment(
+                detail: d,
+                realPay: value,
+                realPayDay: selected,
+                grossPayment: gross,
+                imagePayFile: imageFile,
+              );
             },
             child: const Text('Guardar'),
           ),
@@ -241,11 +289,53 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
     );
   }
 
+  void _showImageDialog(OperationsAdminLoanDetailsController con, LoanDetail d) {
+    String? url = d.imagePayUrl;
+    if ((url == null || url.isEmpty) && d.imagePay != null && d.imagePay!.isNotEmpty) {
+      final config = Get.find<ConfigProvider>();
+      final base = config.storageBaseUrl;
+      if (base.isNotEmpty) {
+        final path = d.imagePay!.startsWith('/') ? d.imagePay!.substring(1) : d.imagePay!;
+        url = path.startsWith('storage/') ? '$base/$path' : '$base/storage/$path';
+      }
+    }
+    if (url == null || url.isEmpty) {
+      Get.snackbar('Sin imagen', 'No hay comprobante disponible', backgroundColor: Colors.orange, colorText: Colors.white);
+      return;
+    }
+    Get.dialog(
+      Dialog(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppBar(
+              title: const Text('Comprobante de pago'),
+              automaticallyImplyLeading: false,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Get.back(),
+                ),
+              ],
+            ),
+            InteractiveViewer(
+              child: Image.network(
+                url,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, size: 64),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   String _formatDate(String? s) {
     if (s == null || s.trim().isEmpty) return '-';
     try {
-      final d = DateTime.parse(s);
-      return DateFormat('yyyy-MM-dd').format(d);
+      final d = DateTime.parse(s.split(' ').first);
+      return DateFormat('dd-MM-yyyy').format(d);
     } catch (_) {
       return s.split(' ').first;
     }

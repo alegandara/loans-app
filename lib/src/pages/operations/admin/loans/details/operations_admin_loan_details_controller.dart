@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -72,7 +73,7 @@ class OperationsAdminLoanDetailsController extends GetxController {
     required double realPay,
     required DateTime realPayDay,
     double? grossPayment,
-    DateTime? refPayDay,
+    File? imagePayFile,
   }) async {
     if (loan?.id == null || detail.id == null) return;
 
@@ -81,7 +82,7 @@ class OperationsAdminLoanDetailsController extends GetxController {
     final late = payDay == null ? 0 : _daysDiff(payDay, realDay);
     final daysLate = late > 0 ? late : 0;
 
-    final currentAmountToPay = detail.amountToPay ?? 0;
+    final currentAmountToPay = (detail.amountToPay ?? 0) > 0 ? detail.amountToPay! : (detail.pay ?? 0);
     final newAmountToPay = (currentAmountToPay - realPay);
     final amountToPay = newAmountToPay > 0 ? newAmountToPay : 0;
 
@@ -106,7 +107,11 @@ class OperationsAdminLoanDetailsController extends GetxController {
 
     loading.value = true;
     try {
-      final ResponseApi res = await loansProvider.updateLoanDetail(detail.id!, updated);
+      final ResponseApi res = await loansProvider.updateLoanDetail(
+        detail.id!,
+        updated,
+        imagePayFile: imagePayFile,
+      );
       if (res.success != true) {
         throw Exception(res.message ?? 'No se pudo registrar el pago');
       }
@@ -127,10 +132,11 @@ class OperationsAdminLoanDetailsController extends GetxController {
           snackPosition: SnackPosition.TOP,
         );
       } else {
-        // Mantener valores en memoria (para header)
         loan!.payments = payments;
         loan!.balance = balance;
       }
+      Get.snackbar('Pago registrado', 'El pago se ha registrado correctamente',
+          backgroundColor: Colors.green, colorText: Colors.white);
     } finally {
       loading.value = false;
     }
@@ -141,25 +147,14 @@ class OperationsAdminLoanDetailsController extends GetxController {
 
     loading.value = true;
     try {
-      final updated = LoanDetail(
-        loanId: detail.loanId,
-        line: detail.line,
-        payDay: detail.payDay,
-        pay: detail.pay,
-        amountToPay: detail.amountToPay,
-        realPay: 0,
-        realPayDay: null,
-        daysLate: 0,
-        interest: detail.interest,
-        earnings: 0,
-        grossPayment: 0,
-        notes: detail.notes,
-      );
-
-      final res = await loansProvider.updateLoanDetail(detail.id!, updated);
+      final hasImage = (detail.imagePay != null && detail.imagePay!.isNotEmpty) ||
+          (detail.imagePayUrl != null && detail.imagePayUrl!.isNotEmpty);
+      final res = await loansProvider.revertLoanDetailPayment(detail.id!, hasImage: hasImage);
       if (res.success != true) {
         throw Exception(res.message ?? 'No se pudo revertir el pago');
       }
+      Get.snackbar('Pago revertido', 'El pago ha sido revertido correctamente',
+          backgroundColor: Colors.green, colorText: Colors.white);
 
       await loadDetails();
       final updLoan = await loansProvider.updateLoanFields(loan!.id!, {
