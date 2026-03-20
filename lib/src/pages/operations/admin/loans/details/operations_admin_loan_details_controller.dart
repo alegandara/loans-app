@@ -101,8 +101,8 @@ class OperationsAdminLoanDetailsController extends GetxController {
       interest: interest,
       earnings: earnings,
       grossPayment: grossPayment,
-      // ref_pay_day no existe en el modelo actual; se envía por notes si el backend lo requiere.
       notes: detail.notes,
+      status: 'pending', // Todos los pagos por la app tienen status pending
     );
 
     loading.value = true;

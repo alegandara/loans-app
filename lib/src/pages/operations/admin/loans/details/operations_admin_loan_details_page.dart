@@ -32,7 +32,9 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
       ),
       body: Column(
         children: [
-          _header(con),
+          GetBuilder<OperationsAdminLoanDetailsController>(
+            builder: (c) => _header(c),
+          ),
           Expanded(child: _body(con)),
         ],
       ),
@@ -121,6 +123,19 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
     );
   }
 
+  Color? _statusBackgroundColor(String? status) {
+    if (status == null || status.trim().isEmpty) return null;
+    final s = status.trim().toLowerCase();
+    if (s == 'accept' || s == 'accepted') return Colors.green.shade50;
+    if (s == 'pending') return Colors.yellow.shade50;
+    return null;
+  }
+
+  bool _isStatusPending(String? status) {
+    if (status == null || status.trim().isEmpty) return false;
+    return status.trim().toLowerCase() == 'pending';
+  }
+
   Widget _detailTile(OperationsAdminLoanDetailsController con, LoanDetail d) {
     final money = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
     final pay = money.format(d.pay ?? 0);
@@ -130,61 +145,72 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
     final realDay = _formatDate(d.realPayDay);
     final hasProofImage = (d.imagePay != null && d.imagePay!.isNotEmpty) ||
         (d.imagePayUrl != null && d.imagePayUrl!.isNotEmpty);
+    final bgColor = _statusBackgroundColor(d.status);
+    final canRevert = paid && _isStatusPending(d.status);
 
-    return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: paid ? Colors.green[100] : Colors.grey[200],
-        child: Text('${d.line ?? '-'}', style: TextStyle(color: paid ? Colors.green[800] : Colors.grey[800])),
-      ),
-      title: Text('Pago: $pay'),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Programado: $day'),
-          Text('Pagado: $real${realDay != '-' ? ' ($realDay)' : ''}'),
-          if ((d.daysLate ?? 0) > 0) Text('Atraso: ${d.daysLate} días', style: const TextStyle(color: Colors.red)),
-        ],
-      ),
-      trailing: Wrap(
-        spacing: 4,
-        children: [
-          if (hasProofImage)
+    return Container(
+      color: bgColor,
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: paid ? Colors.green[100] : Colors.grey[200],
+          child: Text('${d.line ?? '-'}', style: TextStyle(color: paid ? Colors.green[800] : Colors.grey[800])),
+        ),
+        title: Text('Pago: $pay'),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Programado: $day'),
+            Text('Pagado: $real${realDay != '-' ? ' ($realDay)' : ''}'),
+            if ((d.daysLate ?? 0) > 0) Text('Atraso: ${d.daysLate} días', style: const TextStyle(color: Colors.red)),
+          ],
+        ),
+        trailing: Wrap(
+          spacing: 4,
+          children: [
+            if (hasProofImage)
+              IconButton(
+                tooltip: 'Ver comprobante',
+                icon: const Icon(Icons.image, color: Colors.teal),
+                onPressed: () => _showImageDialog(con, d),
+              ),
             IconButton(
-              tooltip: 'Ver comprobante',
-              icon: const Icon(Icons.image, color: Colors.teal),
-              onPressed: () => _showImageDialog(con, d),
-            ),
-          IconButton(
-            tooltip: paid ? 'Revertir pago' : 'Recibir pago',
-            icon: Icon(paid ? Icons.undo : Icons.payments, color: paid ? Colors.orange : Colors.blue),
-            onPressed: () async {
-              if (paid) {
-                final confirmed = await Get.dialog<bool>(
-                  AlertDialog(
-                    title: const Text('Revertir pago'),
-                    content: const Text('¿Deseas revertir este pago?'),
-                    actions: [
-                      TextButton(onPressed: () => Get.back(result: false), child: const Text('Cancelar')),
-                      TextButton(onPressed: () => Get.back(result: true), child: const Text('Revertir')),
-                    ],
-                  ),
-                );
-                if (confirmed == true) {
-                  await con.revertPayment(d);
+              tooltip: paid
+                  ? (canRevert ? 'Revertir pago' : 'Pago aceptado, no se puede revertir')
+                  : 'Recibir pago',
+              icon: Icon(
+                paid ? Icons.undo : Icons.payments,
+                color: paid ? (canRevert ? Colors.orange : Colors.grey) : Colors.blue,
+              ),
+              onPressed: canRevert || !paid
+                  ? () async {
+                if (paid) {
+                  final confirmed = await Get.dialog<bool>(
+                    AlertDialog(
+                      title: const Text('Revertir pago'),
+                      content: const Text('¿Deseas revertir este pago?'),
+                      actions: [
+                        TextButton(onPressed: () => Get.back(result: false), child: const Text('Cancelar')),
+                        TextButton(onPressed: () => Get.back(result: true), child: const Text('Revertir')),
+                      ],
+                    ),
+                  );
+                  if (confirmed == true) {
+                    await con.revertPayment(d);
+                  }
+                } else {
+                  await _showReceiveDialog(con, d);
                 }
-              } else {
-                await _showReceiveDialog(con, d);
               }
-            },
-          ),
-        ],
+                  : null,
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _showReceiveDialog(OperationsAdminLoanDetailsController con, LoanDetail d) async {
     final amountCtrl = TextEditingController(text: (d.pay ?? 0).toString());
-    final grossCtrl = TextEditingController();
     DateTime selected = DateTime.now();
     File? imageFile;
 
@@ -205,16 +231,6 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
                         labelText: 'Monto recibido (real_pay) *',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: grossCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'Pago en bruto (gross_payment) - opcional',
-                        hintText: 'Cuando paga varias cuotas juntas',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -241,15 +257,35 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
                     const SizedBox(height: 4),
                     OutlinedButton.icon(
                       onPressed: () async {
-                        final picker = ImagePicker();
-                        final x = await picker.pickImage(
-                          source: ImageSource.gallery,
-                          maxWidth: 1920,
-                          maxHeight: 1920,
-                          imageQuality: 85,
+                        final source = await Get.bottomSheet<ImageSource>(
+                          SafeArea(
+                            child: Wrap(
+                              children: [
+                                ListTile(
+                                  leading: const Icon(Icons.camera_alt),
+                                  title: const Text('Tomar foto'),
+                                  onTap: () => Get.back(result: ImageSource.camera),
+                                ),
+                                ListTile(
+                                  leading: const Icon(Icons.photo_library),
+                                  title: const Text('Galería'),
+                                  onTap: () => Get.back(result: ImageSource.gallery),
+                                ),
+                              ],
+                            ),
+                          ),
                         );
-                        if (x != null) {
-                          setState(() => imageFile = File(x.path));
+                        if (source != null) {
+                          final picker = ImagePicker();
+                          final x = await picker.pickImage(
+                            source: source,
+                            maxWidth: 1920,
+                            maxHeight: 1920,
+                            imageQuality: 85,
+                          );
+                          if (x != null) {
+                            setState(() => imageFile = File(x.path));
+                          }
                         }
                       },
                       icon: Icon(imageFile != null ? Icons.check_circle : Icons.add_photo_alternate),
@@ -271,14 +307,11 @@ class OperationsAdminLoanDetailsPage extends StatelessWidget {
                 Get.snackbar('Error', 'Monto inválido', backgroundColor: Colors.red, colorText: Colors.white);
                 return;
               }
-              final grossRaw = grossCtrl.text.trim().replaceAll(',', '.');
-              final gross = grossRaw.isEmpty ? null : double.tryParse(grossRaw);
               Get.back();
               await con.receivePayment(
                 detail: d,
                 realPay: value,
                 realPayDay: selected,
-                grossPayment: gross,
                 imagePayFile: imageFile,
               );
             },

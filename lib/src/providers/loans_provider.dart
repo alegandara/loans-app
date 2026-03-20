@@ -450,6 +450,7 @@ class LoansProvider extends GetConnect {
         request.fields['real_pay_day'] = detail.realPayDay ?? '';
         request.fields['days_late'] = (detail.daysLate ?? 0).toString();
         request.fields['amount_to_pay'] = (detail.amountToPay ?? 0).toString();
+        request.fields['status'] = detail.status ?? 'pending';
         if (detail.grossPayment != null) request.fields['gross_payment'] = detail.grossPayment!.toString();
         request.files.add(http.MultipartFile.fromBytes(
           'image_pay',
@@ -504,6 +505,7 @@ class LoansProvider extends GetConnect {
         request.fields['real_pay_day'] = '';
         request.fields['days_late'] = '0';
         request.fields['delete_image_pay'] = '1';
+        request.fields['status'] = '';
         var streamedResponse = await request.send();
         final response = await http.Response.fromStream(streamedResponse);
         if (response.body.isEmpty) {
@@ -519,6 +521,7 @@ class LoansProvider extends GetConnect {
           'real_pay': 0,
           'real_pay_day': null,
           'days_late': 0,
+          'status': null,
         }),
         headers: {
           'Content-Type': 'application/json',
