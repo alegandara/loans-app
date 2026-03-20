@@ -37,6 +37,77 @@ class LoansProvider extends GetConnect {
     _token = GetStorage().read('_token');
   }
 
+  /// Obtiene los préstamos asignados a un mensajero (cobrador).
+  /// GET /api/v1/loans/by-messenger/{messengerId}
+  Future<({List<Loan> loans, int total})> getByMessengerId(
+    String messengerId, {
+    Map<String, dynamic>? params,
+  }) async {
+    _initializeToken();
+    if (_token == null || _token!.isEmpty) {
+      return (loans: <Loan>[], total: 0);
+    }
+    try {
+      String queryString = '';
+      if (params != null && params.isNotEmpty) {
+        final queryParams = <String, String>{};
+        params.forEach((key, value) {
+          if (value != null && value.toString().isNotEmpty) {
+            queryParams[key] = value.toString();
+          }
+        });
+        if (queryParams.isNotEmpty) {
+          queryString = '?${Uri(queryParameters: queryParams).query}';
+        }
+      }
+
+      Response response = await get(
+        '$url/loans/by-messenger/$messengerId$queryString',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $_token',
+        },
+      );
+
+      if (response.statusCode == 404) {
+        return (loans: <Loan>[], total: 0);
+      }
+      if (response.statusCode != 200 || response.body == null) {
+        return (loans: <Loan>[], total: 0);
+      }
+
+      final body = response.body is Map ? response.body as Map<String, dynamic> : null;
+      if (body == null || body['data'] == null) return (loans: <Loan>[], total: 0);
+
+      final data = body['data'] as Map<String, dynamic>?;
+      if (data == null) return (loans: <Loan>[], total: 0);
+
+      final loansData = data['loans'];
+      if (loansData == null) return (loans: <Loan>[], total: 0);
+
+      List dataList;
+      int total = 0;
+
+      if (loansData is Map) {
+        final pag = loansData as Map<String, dynamic>;
+        dataList = pag['data'] is List ? pag['data'] as List : [];
+        total = (pag['total'] is num) ? (pag['total'] as num).toInt() : dataList.length;
+      } else if (loansData is List) {
+        dataList = loansData;
+        total = dataList.length;
+      } else {
+        return (loans: <Loan>[], total: 0);
+      }
+
+      final loans = dataList.map((e) => Loan.fromJson(e is Map ? e as Map<String, dynamic> : {})).toList();
+      return (loans: loans, total: total);
+    } catch (e) {
+      print('Error getByMessengerId: $e');
+      return (loans: <Loan>[], total: 0);
+    }
+  }
+
   // Get all loans with filters and pagination
   Future<List<Loan>> getAll(Map<String, dynamic>? params) async {
     _initializeToken();

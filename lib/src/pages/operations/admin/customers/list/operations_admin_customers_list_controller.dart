@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
+import 'package:get_storage/get_storage.dart';
 import '../../../../../models/customer.dart';
 import '../../../../../providers/customers_provider.dart';
 
@@ -8,10 +9,15 @@ class OperationsAdminCustomersListController extends GetxController {
   final CustomersProvider customersProvider = CustomersProvider();
 
   RxList<Customer> customers = <Customer>[].obs;
+  RxInt totalCustomers = 0.obs;
   RxBool loading = false.obs;
   RxString errorMessage = ''.obs;
   final searchController = TextEditingController();
   Timer? _searchDebounce;
+
+  String? get messengerId => GetStorage().read('_messenger_id')?.toString();
+  String get userName => GetStorage().read('_user_name') ?? 'Usuario';
+  String get userLastname => GetStorage().read('_user_lastname') ?? '';
   
   @override
   void onClose() {
@@ -43,50 +49,66 @@ class OperationsAdminCustomersListController extends GetxController {
   Future<void> loadCustomers({String? searchQuery}) async {
     loading.value = true;
     errorMessage.value = '';
+    update();
     print('🔄 Llamando a loadCustomers() con búsqueda: $searchQuery');
-    
+
+    final mid = messengerId;
+    if (mid == null || mid.isEmpty) {
+      errorMessage.value = 'No hay cobrador asignado. Inicia sesión nuevamente.';
+      customers.clear();
+      totalCustomers.value = 0;
+      loading.value = false;
+      update();
+      return;
+    }
+
     try {
       String? name;
       String? vat;
-      
-      // Si hay búsqueda, determinar si es numérico (vat) o texto (name)
+
       if (searchQuery != null && searchQuery.isNotEmpty) {
         final isNumeric = RegExp(r'^\d+$').hasMatch(searchQuery);
         if (isNumeric) {
           vat = searchQuery;
-          print('🔍 Búsqueda numérica detectada, buscando por VAT: $vat');
         } else {
           name = searchQuery;
-          print('🔍 Búsqueda de texto detectada, buscando por nombre: $name');
         }
       }
-      
-      final result = await customersProvider.getAll(name: name, vat: vat);
-      print('📊 Clientes recibidos: ${result.length}');
-      print('📋 Nombres de clientes: ${result.map((c) => c.name).toList()}');
-      
-      customers.assignAll(result);
+
+      final result = await customersProvider.getByMessengerId(mid, name: name, vat: vat);
+      var list = result.customers;
+
+      // Filtro client-side si la API no aplicó búsqueda
+      if (searchQuery != null && searchQuery.isNotEmpty && list.isNotEmpty) {
+        final q = searchQuery.toLowerCase();
+        list = list.where((c) {
+          final n = (c.name ?? '').toLowerCase();
+          final v = (c.vat ?? '').toLowerCase();
+          return n.contains(q) || v.contains(q);
+        }).toList();
+      }
+
+      customers.assignAll(list);
+      totalCustomers.value = searchQuery != null && searchQuery.isNotEmpty ? list.length : result.total;
       customers.refresh();
-      
-      if (result.isEmpty) {
+
+      if (list.isEmpty) {
         if (searchQuery != null && searchQuery.isNotEmpty) {
           errorMessage.value = 'No se encontraron clientes con "$searchQuery"';
         } else {
-          errorMessage.value = 'No se encontraron clientes';
+          errorMessage.value = 'No hay clientes asignados a este cobrador';
         }
-        print('⚠️ No se encontraron clientes');
       } else {
-        print('✅ Clientes cargados exitosamente');
+        errorMessage.value = '';
       }
-      
     } catch (e) {
       print('❌ Error en loadCustomers: $e');
       errorMessage.value = 'Error al cargar clientes: $e';
       customers.clear();
+      totalCustomers.value = 0;
     } finally {
       loading.value = false;
-      update(); // Forzar reconstrucción de la UI después de cambiar loading
-      print('🔄 UI actualizada después de cargar clientes');
+      update();
     }
   }
 

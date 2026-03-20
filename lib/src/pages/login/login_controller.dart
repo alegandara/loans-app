@@ -60,6 +60,7 @@ class LoginController extends GetxController {
         GetStorage().write('_user_image', userSession.imageLocal ?? userSession.image);
         GetStorage().write('_user_type', userSession.userType);
         GetStorage().write('_store_id', userSession.storeId);
+        GetStorage().write('_messenger_id', userSession.messengerId);
         
         print('🔐 Datos del usuario guardados en memoria:');
         print('   - Token: ${userSession.token}');

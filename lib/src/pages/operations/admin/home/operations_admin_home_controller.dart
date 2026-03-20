@@ -13,6 +13,7 @@ class OperationsAdminHomeController extends GetxController {
     GetStorage().remove('user');
     GetStorage().remove('_user_name');
     GetStorage().remove('_user_lastname');
+    GetStorage().remove('_messenger_id');
     Get.offAllNamed('/');
   }
 }

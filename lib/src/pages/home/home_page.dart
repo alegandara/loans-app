@@ -11,6 +11,7 @@ class HomePage extends StatelessWidget {
     final userStorage = GetStorage();
     final userName = userStorage.read('_user_name') ?? 'Usuario';
     final userLastname = userStorage.read('_user_lastname') ?? '';
+    final messengerId = userStorage.read('_messenger_id');
 
     return Scaffold(
       appBar: AppBar(
@@ -40,6 +41,7 @@ class HomePage extends StatelessWidget {
                       onPressed: () {
                         GetStorage().remove('_token');
                         GetStorage().remove('user');
+                        GetStorage().remove('_messenger_id');
                         Get.offAllNamed('/');
                       },
                       child: const Text('Cerrar Sesión'),
@@ -96,7 +98,9 @@ class HomePage extends StatelessWidget {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        '$userName $userLastname',
+                        messengerId != null && messengerId.toString().isNotEmpty
+                            ? '$userName $userLastname, Cobrador Num: $messengerId'
+                            : '$userName $userLastname',
                         style: TextStyle(
                           fontSize: 18,
                           color: Colors.grey[600],

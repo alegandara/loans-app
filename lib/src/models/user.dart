@@ -10,6 +10,7 @@ class User {
   String? token;
   String? userType;
   String? storeId;
+  String? messengerId;
   List<String>? profile;
 
   User({
@@ -24,6 +25,7 @@ class User {
     this.token,
     this.userType,
     this.storeId,
+    this.messengerId,
     this.profile,
   });
 
@@ -39,6 +41,7 @@ class User {
     token = json['token'];
     userType = json['user_type'];
     storeId = json['store_id']?.toString();
+    messengerId = json['messenger_id']?.toString() ?? json['messanger_id']?.toString();
     profile = json['profile'] != null ? List<String>.from(json['profile']) : null;
   }
 
@@ -55,6 +58,7 @@ class User {
     data['token'] = token;
     data['user_type'] = userType;
     data['store_id'] = storeId;
+    data['messenger_id'] = messengerId;
     data['profile'] = profile;
     return data;
   }

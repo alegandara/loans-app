@@ -13,7 +13,7 @@ class OperationsAdminLoansListPage extends StatelessWidget {
     return Scaffold(
         body: Column(
           children: [
-          // Header como Clientes (una sola barra, sin AppBar duplicado)
+          // Header con usuario, cobrador y contador
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
@@ -27,22 +27,58 @@ class OperationsAdminLoansListPage extends StatelessWidget {
                 ),
               ],
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Préstamos',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                Row(
+                  children: [
+                    const Text(
+                      'Préstamos',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.filter_list),
+                      tooltip: 'Filtros',
+                      onPressed: () => _showFiltersDialog(context, con),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: 'Refrescar',
+                      onPressed: () => con.loadLoans(),
+                    ),
+                  ],
                 ),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.filter_list),
-                  tooltip: 'Filtros',
-                  onPressed: () => _showFiltersDialog(context, con),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.refresh),
-                  tooltip: 'Refrescar',
-                  onPressed: () => con.loadLoans(),
+                const SizedBox(height: 8),
+                GetBuilder<OperationsAdminLoansListController>(
+                  builder: (c) {
+                    final name = '${c.userName} ${c.userLastname}'.trim();
+                    final mid = c.messengerId;
+                    final total = c.totalLoans.value;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          mid != null && mid.isNotEmpty
+                              ? '$name, Cobrador Num: $mid'
+                              : name,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '$total créditos asignados',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.green[700],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),

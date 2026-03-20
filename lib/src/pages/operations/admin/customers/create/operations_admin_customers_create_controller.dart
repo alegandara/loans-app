@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
+import 'package:get_storage/get_storage.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:image_picker/image_picker.dart';
@@ -345,6 +346,12 @@ class OperationsAdminCustomersCreateController extends GetxController {
     isLoading.value = true;
     
     try {
+      // Obtener messenger_id del cobrador logueado
+      final messengerIdStr = GetStorage().read('_messenger_id')?.toString();
+      final messengerId = messengerIdStr != null && messengerIdStr.isNotEmpty
+          ? int.tryParse(messengerIdStr)
+          : null;
+
       // Crear objeto Customer con los datos del formulario
       Customer newCustomer = Customer(
         name: nameController.text.trim(),
@@ -356,6 +363,7 @@ class OperationsAdminCustomersCreateController extends GetxController {
         phone: phoneController.text.trim(),
         email: emailController.text.trim().isEmpty ? null : emailController.text.trim(),
         notes: notesController.text.trim().isEmpty ? null : notesController.text.trim(),
+        messengerId: messengerId,
       );
       
       ResponseApi response = await customersProvider.createCustomer(newCustomer, photoFile: photoFile.value);

@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
+import 'package:get_storage/get_storage.dart';
 import '../../../../../models/loan.dart';
 import '../../../../../providers/loans_provider.dart';
 import '../../../../../providers/customers_provider.dart';
@@ -23,6 +24,7 @@ class OperationsAdminLoansListController extends GetxController {
 
   RxList<Loan> loans = <Loan>[].obs;
   RxList<Loan> filteredLoans = <Loan>[].obs;
+  RxInt totalLoans = 0.obs;
   RxList<Customer> customers = <Customer>[].obs;
   RxList<Terms> terms = <Terms>[].obs;
   RxList<Tax> taxes = <Tax>[].obs;
@@ -48,6 +50,10 @@ class OperationsAdminLoansListController extends GetxController {
   RxString filterStatus = ''.obs;
   RxString filterDateFrom = ''.obs;
   RxString filterDateTo = ''.obs;
+
+  String? get messengerId => GetStorage().read('_messenger_id')?.toString();
+  String get userName => GetStorage().read('_user_name') ?? 'Usuario';
+  String get userLastname => GetStorage().read('_user_lastname') ?? '';
 
   // Estadísticas (excluye préstamos cerrados)
   RxInt statsTotalLoans = 0.obs;
@@ -81,8 +87,13 @@ class OperationsAdminLoansListController extends GetxController {
 
   Future<void> loadCustomers() async {
     try {
-      final result = await customersProvider.getAll();
-      customers.assignAll(result);
+      final mid = messengerId;
+      if (mid != null && mid.isNotEmpty) {
+        final result = await customersProvider.getByMessengerId(mid);
+        customers.assignAll(result.customers);
+      } else {
+        customers.assignAll(await customersProvider.getAll());
+      }
     } catch (e) {
       print('Error al cargar clientes: $e');
     }
@@ -127,7 +138,18 @@ class OperationsAdminLoansListController extends GetxController {
   void loadLoans() async {
     loading.value = true;
     errorMessage.value = '';
-    update(); // GetBuilder no escucha .obs; mostrar spinner de inmediato
+    update();
+
+    final mid = messengerId;
+    if (mid == null || mid.isEmpty) {
+      errorMessage.value = 'No hay cobrador asignado. Inicia sesión nuevamente.';
+      loans.clear();
+      filteredLoans.clear();
+      totalLoans.value = 0;
+      loading.value = false;
+      update();
+      return;
+    }
 
     try {
       Map<String, dynamic> params = {
@@ -160,9 +182,10 @@ class OperationsAdminLoansListController extends GetxController {
         params['date_to'] = filterDateTo.value;
       }
 
-      final result = await loansProvider.getAll(params);
-      loans.assignAll(result);
-      filteredLoans.assignAll(result);
+      final result = await loansProvider.getByMessengerId(mid, params: params);
+      loans.assignAll(result.loans);
+      filteredLoans.assignAll(result.loans);
+      totalLoans.value = result.total;
       loans.refresh();
       filteredLoans.refresh();
       update();
@@ -177,6 +200,7 @@ class OperationsAdminLoansListController extends GetxController {
       errorMessage.value = 'Error al cargar préstamos: $e';
       loans.clear();
       filteredLoans.clear();
+      totalLoans.value = 0;
     } finally {
       loading.value = false;
       update(); // GetBuilder no escucha .obs; forzar rebuild al terminar
@@ -187,6 +211,7 @@ class OperationsAdminLoansListController extends GetxController {
     try {
       // Preferir endpoint si existe
       final stats = await loansProvider.getLoansStatistics({
+        if (messengerId != null && messengerId!.isNotEmpty) 'messenger_id': messengerId!,
         if (filterClientId.value.isNotEmpty) 'client_id': filterClientId.value,
         if (filterDateFrom.value.isNotEmpty) 'date_from': filterDateFrom.value,
         if (filterDateTo.value.isNotEmpty) 'date_to': filterDateTo.value,

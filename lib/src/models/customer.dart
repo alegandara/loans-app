@@ -12,6 +12,7 @@ class Customer {
   String? email;
   String? notes;
   int? groupId;
+  int? messengerId;
 
   Customer({
     this.id,
@@ -27,6 +28,7 @@ class Customer {
     this.email,
     this.notes,
     this.groupId,
+    this.messengerId,
   });
 
   static double? _parseDouble(dynamic v) {
@@ -49,6 +51,7 @@ class Customer {
     email: json['email'],
     notes: json['notes'],
     groupId: json['group_id'] is num ? (json['group_id'] as num).toInt() : int.tryParse('${json['group_id'] ?? ''}'),
+    messengerId: json['messenger_id'] is num ? (json['messenger_id'] as num).toInt() : int.tryParse('${json['messenger_id'] ?? ''}'),
   );
 
   static List<Customer> fromJsonList(List<dynamic> jsonList) => 
@@ -70,6 +73,7 @@ class Customer {
     if (email != null && email!.isNotEmpty) data['email'] = email;
     if (notes != null && notes!.isNotEmpty) data['notes'] = notes;
     if (groupId != null) data['group_id'] = groupId;
+    if (messengerId != null) data['messenger_id'] = messengerId;
     return data;
   }
 

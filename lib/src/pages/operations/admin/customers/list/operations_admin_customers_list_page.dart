@@ -12,7 +12,7 @@ class OperationsAdminCustomersListPage extends StatelessWidget {
     return Scaffold(
       body: Column(
         children: [
-          // Header con título y botón de refrescar
+          // Header con usuario, cobrador y contador
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
@@ -26,21 +26,55 @@ class OperationsAdminCustomersListPage extends StatelessWidget {
                 ),
               ],
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Clientes',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  children: [
+                    const Text(
+                      'Clientes',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: 'Refrescar',
+                      onPressed: () => con.loadCustomers(),
+                    ),
+                  ],
                 ),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.refresh),
-                  tooltip: 'Refrescar',
-                  onPressed: () {
-                    con.loadCustomers();
+                const SizedBox(height: 8),
+                GetBuilder<OperationsAdminCustomersListController>(
+                  builder: (c) {
+                    final name = '${c.userName} ${c.userLastname}'.trim();
+                    final mid = c.messengerId;
+                    final total = c.totalCustomers.value;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          mid != null && mid.isNotEmpty
+                              ? '$name, Cobrador Num: $mid'
+                              : name,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '$total clientes asignados',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.green[700],
+                          ),
+                        ),
+                      ],
+                    );
                   },
                 ),
               ],

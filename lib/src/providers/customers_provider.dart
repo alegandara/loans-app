@@ -46,6 +46,80 @@ class CustomersProvider extends GetConnect {
     print('Token obtenido: $_token');
   }
 
+  /// Obtiene los clientes asignados a un mensajero (cobrador).
+  /// GET /api/v1/customers/by-messenger/{messengerId}
+  Future<({List<Customer> customers, int total})> getByMessengerId(
+    String messengerId, {
+    String? name,
+    String? vat,
+    int perPage = 100,
+  }) async {
+    _initializeToken();
+    if (_token == null || _token!.isEmpty) {
+      return (customers: <Customer>[], total: 0);
+    }
+    try {
+      final queryParams = <String>['per_page=$perPage'];
+      if (name != null && name.isNotEmpty) {
+        queryParams.add('name=${Uri.encodeComponent(name)}');
+      } else if (vat != null && vat.isNotEmpty) {
+        queryParams.add('vat=${Uri.encodeComponent(vat)}');
+      }
+      final queryString = queryParams.isNotEmpty ? '?${queryParams.join('&')}' : '';
+      final requestUrl = '$url/customers/by-messenger/$messengerId$queryString';
+
+      Response response = await get(
+        requestUrl,
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $_token',
+        },
+      );
+
+      if (response.statusCode == 404) {
+        return (customers: <Customer>[], total: 0);
+      }
+      if (response.statusCode != 200 || response.body == null) {
+        return (customers: <Customer>[], total: 0);
+      }
+
+      final body = response.body is Map ? response.body as Map<String, dynamic> : null;
+      if (body == null || body['data'] == null) return (customers: <Customer>[], total: 0);
+
+      final data = body['data'] as Map<String, dynamic>?;
+      if (data == null) return (customers: <Customer>[], total: 0);
+
+      final customersData = data['customers'];
+      if (customersData == null) return (customers: <Customer>[], total: 0);
+
+      List dataList;
+      int total = 0;
+
+      if (customersData is Map) {
+        final pag = customersData as Map<String, dynamic>;
+        dataList = pag['data'] is List ? pag['data'] as List : [];
+        total = (pag['total'] is num) ? (pag['total'] as num).toInt() : dataList.length;
+      } else if (customersData is List) {
+        dataList = customersData;
+        total = dataList.length;
+      } else {
+        return (customers: <Customer>[], total: 0);
+      }
+
+      final customers = dataList.map((e) {
+        final c = Customer.fromJson(e is Map ? e as Map<String, dynamic> : {});
+        _ensurePhotoUrl(c);
+        return c;
+      }).toList();
+
+      return (customers: customers, total: total);
+    } catch (e) {
+      print('Error getByMessengerId: $e');
+      return (customers: <Customer>[], total: 0);
+    }
+  }
+
   Future<List<Customer>> getAll({String? name, String? vat}) async {
     _initializeToken();
     
@@ -168,6 +242,7 @@ class CustomersProvider extends GetConnect {
         request.fields['notes'] = customer.notes ?? '';
         if (customer.latitude != null) request.fields['latitude'] = customer.latitude.toString();
         if (customer.longitude != null) request.fields['longitude'] = customer.longitude.toString();
+        if (customer.messengerId != null) request.fields['messenger_id'] = customer.messengerId.toString();
         final ext = photoFile.path.split('.').last.toLowerCase();
         if (!['jpg', 'jpeg', 'png', 'webp'].contains(ext)) {
           return ResponseApi(success: false, message: 'La foto debe ser jpg, jpeg, png o webp');
@@ -190,6 +265,7 @@ class CustomersProvider extends GetConnect {
           'phone': customer.phone ?? '',
           'email': customer.email ?? '',
           'notes': customer.notes ?? '',
+          if (customer.messengerId != null) 'messenger_id': customer.messengerId.toString(),
         });
         Response res = await post('$url/customers', formData, headers: {
           'Accept': 'application/json',

@@ -19,6 +19,7 @@ Documentación completa de los endpoints para la gestión de clientes en el sist
 7. [Buscar Clientes por Nombre](#7-buscar-clientes-por-nombre)
 8. [Estadísticas del Cliente](#8-estadísticas-del-cliente)
 9. [Consulta Pública de Cliente](#9-consulta-pública-de-cliente)
+10. [Clientes por Mensajero](#10-clientes-por-mensajero)
 
 ---
 
@@ -1553,6 +1554,141 @@ const result = await publicConsult('12345678', null);
 
 ---
 
+## 10. Clientes por Mensajero
+
+Obtiene los clientes asignados a un mensajero específico usando el campo `messenger_id`.
+
+### Endpoint
+
+```
+GET /api/v1/customers/by-messenger/{messengerId}
+```
+
+### Autenticación
+
+✅ Requerida (Bearer Token)
+
+### Parámetros de Ruta
+
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|-----------|-------------|
+| `messengerId` | integer | Sí | ID del mensajero del que se desean obtener los clientes |
+
+### Parámetros de Query
+
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|-----------|-------------|
+| `per_page` | integer | No | Cantidad de resultados por página (default: 15, máximo: 100) |
+
+### Ejemplo de Petición
+
+#### cURL
+
+```bash
+curl --location 'https://mich-loans.fullapps.us/api/v1/customers/by-messenger/2?per_page=20' \
+--header 'Accept: application/json' \
+--header 'Authorization: Bearer YOUR_TOKEN_HERE'
+```
+
+#### JavaScript (Fetch)
+
+```javascript
+const response = await fetch('https://mich-loans.fullapps.us/api/v1/customers/by-messenger/2?per_page=20', {
+  method: 'GET',
+  headers: {
+    'Accept': 'application/json',
+    'Authorization': 'Bearer YOUR_TOKEN_HERE'
+  }
+});
+
+const data = await response.json();
+console.log(data);
+```
+
+### Respuesta Exitosa (200 OK)
+
+```json
+{
+  "status": true,
+  "success": true,
+  "data": {
+    "messenger": {
+      "id": 2,
+      "code": "M02",
+      "name": "Pedro Mensajero"
+    },
+    "customers": {
+      "current_page": 1,
+      "data": [
+        {
+          "id": 15,
+          "name": "Ana López",
+          "vat": "12345678",
+          "email": "ana@example.com",
+          "phone": "+529991112233",
+          "address": "Calle 10 #25",
+          "city": "Mérida",
+          "state": "Yucatán",
+          "country": "México",
+          "postal_code": "97000",
+          "latitude": 20.967,
+          "longitude": -89.623,
+          "photo": "customers/abc123def456ghi789jkl012mno345pq.jpg",
+          "photo_url": "https://mich-loans.fullapps.us/storage/customers/abc123def456ghi789jkl012mno345pq.jpg",
+          "is_active": true,
+          "group_id": 1,
+          "group": {
+            "id": 1,
+            "name": "Grupo A"
+          },
+          "messenger_id": 2,
+          "messenger": {
+            "id": 2,
+            "code": "M02",
+            "name": "Pedro Mensajero"
+          },
+          "created_at": "2026-01-06T10:00:00.000000Z",
+          "updated_at": "2026-01-06T10:00:00.000000Z"
+        }
+      ],
+      "first_page_url": "https://mich-loans.fullapps.us/api/v1/customers/by-messenger/2?page=1",
+      "from": 1,
+      "last_page": 1,
+      "last_page_url": "https://mich-loans.fullapps.us/api/v1/customers/by-messenger/2?page=1",
+      "next_page_url": null,
+      "path": "https://mich-loans.fullapps.us/api/v1/customers/by-messenger/2",
+      "per_page": 20,
+      "prev_page_url": null,
+      "to": 1,
+      "total": 1
+    }
+  },
+  "message": "Clientes del mensajero obtenidos exitosamente"
+}
+```
+
+### Respuesta de Error
+
+#### 401 Unauthorized
+
+```json
+{
+  "message": "Unauthenticated."
+}
+```
+
+#### 404 Not Found
+
+```json
+{
+  "status": false,
+  "success": false,
+  "message": "Mensajero no encontrado"
+}
+```
+
+---
+
 ## Manejo de Fotos de Clientes
 
 ### Campo `photo`
@@ -1652,4 +1788,4 @@ document.getElementById('customerForm').addEventListener('submit', async (e) => 
 
 Para más información o soporte, contactar al equipo de desarrollo.
 
-**Última actualización:** 2026-01-06
+**Última actualización:** 2026-03-28
