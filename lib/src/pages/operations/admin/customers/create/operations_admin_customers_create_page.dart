@@ -253,8 +253,8 @@ class OperationsAdminCustomersCreatePage extends StatelessWidget {
                           else
                             OutlinedButton.icon(
                               onPressed: con.pickImage,
-                              icon: const Icon(Icons.add_photo_alternate),
-                              label: const Text('Subir foto'),
+                              icon: const Icon(Icons.add_a_photo_outlined),
+                              label: const Text('Foto (cámara o galería)'),
                               style: OutlinedButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(vertical: 16),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

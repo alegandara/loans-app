@@ -3,53 +3,24 @@ import 'package:flutter/material.dart';
 import 'package:get_storage/get_storage.dart';
 import '../../../../../models/loan.dart';
 import '../../../../../providers/loans_provider.dart';
-import '../../../../../providers/customers_provider.dart';
-import '../../../../../providers/terms_provider.dart';
-import '../../../../../providers/taxes_provider.dart';
-import '../../../../../providers/groups_provider.dart';
-import '../../../../../providers/periods_provider.dart';
-import '../../../../../models/customer.dart';
-import '../../../../../models/terms.dart';
-import '../../../../../models/tax.dart';
-import '../../../../../models/group.dart';
-import '../../../../../models/period.dart';
 
 class OperationsAdminLoansListController extends GetxController {
   final LoansProvider loansProvider = LoansProvider();
-  final CustomersProvider customersProvider = CustomersProvider();
-  final TermsProvider termsProvider = TermsProvider();
-  final TaxesProvider taxesProvider = TaxesProvider();
-  final GroupsProvider groupsProvider = GroupsProvider();
-  final PeriodsProvider periodsProvider = PeriodsProvider();
 
   RxList<Loan> loans = <Loan>[].obs;
   RxList<Loan> filteredLoans = <Loan>[].obs;
   RxInt totalLoans = 0.obs;
-  RxList<Customer> customers = <Customer>[].obs;
-  RxList<Terms> terms = <Terms>[].obs;
-  RxList<Tax> taxes = <Tax>[].obs;
-  RxList<Group> groups = <Group>[].obs;
-  RxList<Period> periods = <Period>[].obs;
 
   RxBool loading = false.obs;
   RxString errorMessage = ''.obs;
-  RxInt currentPage = 1.obs;
-  RxInt totalPages = 1.obs;
-  RxInt totalItems = 0.obs;
 
   // Búsqueda
   final searchController = TextEditingController();
   RxString searchQuery = ''.obs;
 
-  // Filtros
-  RxString filterClientId = ''.obs;
-  RxString filterTermId = ''.obs;
-  RxString filterTaxId = ''.obs;
-  RxString filterGroupId = ''.obs;
-  RxString filterPeriodId = ''.obs;
+  // Filtros: solo estado (API) y tope de cuotas restantes (local, ≤ N)
   RxString filterStatus = ''.obs;
-  RxString filterDateFrom = ''.obs;
-  RxString filterDateTo = ''.obs;
+  RxString filterQuotasRestantesMax = ''.obs;
 
   String? get messengerId => GetStorage().read('_messenger_id')?.toString();
   String get userName => GetStorage().read('_user_name') ?? 'Usuario';
@@ -91,8 +62,8 @@ class OperationsAdminLoansListController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    ever(searchQuery, (_) => searchLoans(searchQuery.value));
-    loadInitialData();
+    ever(searchQuery, (_) => syncFilteredLoans());
+    loadLoans();
   }
 
   @override
@@ -101,65 +72,73 @@ class OperationsAdminLoansListController extends GetxController {
     super.onClose();
   }
 
-  Future<void> loadInitialData() async {
-    await Future.wait([
-      loadCustomers(),
-      loadTerms(),
-      loadTaxes(),
-      loadGroups(),
-      loadPeriods(),
-    ]);
-    loadLoans();
+  /// Normaliza `status` del API (espacios, guiones bajos).
+  static String _normalizedLoanStatus(Loan l) {
+    var s = (l.status ?? '').toLowerCase().trim().replaceAll('_', ' ');
+    s = s.replaceAll(RegExp(r'\s+'), ' ');
+    return s;
   }
 
-  Future<void> loadCustomers() async {
-    try {
-      final mid = messengerId;
-      if (mid != null && mid.isNotEmpty) {
-        final result = await customersProvider.getByMessengerId(mid);
-        customers.assignAll(result.customers);
-      } else {
-        customers.assignAll(await customersProvider.getAll());
+  /// Compara estado del préstamo con el valor del filtro (incluye alias típicos del API).
+  static bool loanMatchesStatusFilter(Loan l, String filterValue) {
+    final s = _normalizedLoanStatus(l);
+    final f = filterValue.toLowerCase().trim();
+    if (f.isEmpty) return true;
+    switch (f) {
+      case 'open':
+        // "Abierto" = créditos activos: no cerrados ni cancelados (incluye `in process`, etc.)
+        if (s.isEmpty) return true;
+        if (s == 'close' || s == 'closed') return false;
+        if (s == 'canceled' || s == 'cancelled') return false;
+        return true;
+      case 'close':
+        return s == 'close' || s == 'closed';
+      case 'in process':
+        return s == 'in process';
+      case 'canceled':
+        return s == 'canceled' || s == 'cancelled';
+      default:
+        return s == f.replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ');
+    }
+  }
+
+  /// Filtro por estado (cliente), cuotas restantes (≤ N) y búsqueda sobre [loans].
+  void syncFilteredLoans() {
+    Iterable<Loan> list = loans;
+
+    final statusFilter = filterStatus.value.trim();
+    if (statusFilter.isNotEmpty) {
+      list = list.where((l) => loanMatchesStatusFilter(l, statusFilter));
+    }
+
+    // Cuotas restantes: solo si el usuario escribió un número entero válido (vacío = sin filtro)
+    final cap = filterQuotasRestantesMax.value.trim();
+    if (cap.isNotEmpty) {
+      final n = int.tryParse(cap);
+      if (n != null && n >= 0) {
+        list = list.where((l) {
+          final qr = l.quotasRestantes;
+          if (qr == null) return false;
+          return qr <= n;
+        });
       }
-    } catch (e) {
-      print('Error al cargar clientes: $e');
     }
-  }
 
-  Future<void> loadTerms() async {
-    try {
-      final result = await termsProvider.getAll();
-      terms.assignAll(result);
-    } catch (e) {
-      print('Error al cargar términos: $e');
+    final query = searchQuery.value.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      list = list.where((loan) {
+        final clientName = loan.client?.name?.toLowerCase() ?? '';
+        final clientVat = loan.client?.vat?.toLowerCase() ?? '';
+        final loanId = loan.id?.toString() ?? '';
+        return clientName.contains(query) ||
+            clientVat.contains(query) ||
+            loanId.contains(query);
+      });
     }
-  }
 
-  Future<void> loadTaxes() async {
-    try {
-      final result = await taxesProvider.getAll(null);
-      taxes.assignAll(result);
-    } catch (e) {
-      print('Error al cargar impuestos: $e');
-    }
-  }
-
-  Future<void> loadGroups() async {
-    try {
-      final result = await groupsProvider.getAll(null);
-      groups.assignAll(result);
-    } catch (e) {
-      print('Error al cargar grupos: $e');
-    }
-  }
-
-  Future<void> loadPeriods() async {
-    try {
-      final result = await periodsProvider.getAll(null);
-      periods.assignAll(result);
-    } catch (e) {
-      print('Error al cargar períodos: $e');
-    }
+    filteredLoans.assignAll(list.toList());
+    filteredLoans.refresh();
+    update();
   }
 
   void loadLoans() async {
@@ -179,44 +158,17 @@ class OperationsAdminLoansListController extends GetxController {
     }
 
     try {
-      // Filtros base (sin page/per_page)
-      final baseParams = <String, dynamic>{};
-      if (filterClientId.value.isNotEmpty) {
-        baseParams['client_id'] = filterClientId.value;
-      }
-      if (filterTermId.value.isNotEmpty) {
-        baseParams['term_id'] = filterTermId.value;
-      }
-      if (filterTaxId.value.isNotEmpty) {
-        baseParams['tax_id'] = filterTaxId.value;
-      }
-      if (filterGroupId.value.isNotEmpty) {
-        baseParams['group_id'] = filterGroupId.value;
-      }
-      if (filterPeriodId.value.isNotEmpty) {
-        baseParams['period_id'] = filterPeriodId.value;
-      }
-      if (filterStatus.value.isNotEmpty) {
-        baseParams['status'] = filterStatus.value;
-      }
-      if (filterDateFrom.value.isNotEmpty) {
-        baseParams['date_from'] = filterDateFrom.value;
-      }
-      if (filterDateTo.value.isNotEmpty) {
-        baseParams['date_to'] = filterDateTo.value;
-      }
-
-      // Todas las páginas se concatenan dentro de [LoansProvider.getByMessengerId]
-      final result = await loansProvider.getByMessengerId(mid, params: baseParams);
+      // Sin filtro en API: muchos backends no aplican `status` en by-messenger;
+      // filtramos estado en [syncFilteredLoans] para que siempre coincida con la UI.
+      final result = await loansProvider.getByMessengerId(mid);
       final allLoans = result.loans;
       final totalFromApi = result.total;
 
       loans.assignAll(allLoans);
-      filteredLoans.assignAll(allLoans);
       totalLoans.value = totalFromApi > 0 ? totalFromApi : allLoans.length;
       loans.refresh();
-      filteredLoans.refresh();
-      update();
+
+      syncFilteredLoans();
 
       await loadStatistics();
     } catch (e) {
@@ -227,18 +179,14 @@ class OperationsAdminLoansListController extends GetxController {
       totalLoans.value = 0;
     } finally {
       loading.value = false;
-      update(); // GetBuilder no escucha .obs; forzar rebuild al terminar
+      update();
     }
   }
 
   Future<void> loadStatistics() async {
     try {
-      // Preferir endpoint si existe
       final stats = await loansProvider.getLoansStatistics({
         if (messengerId != null && messengerId!.isNotEmpty) 'messenger_id': messengerId!,
-        if (filterClientId.value.isNotEmpty) 'client_id': filterClientId.value,
-        if (filterDateFrom.value.isNotEmpty) 'date_from': filterDateFrom.value,
-        if (filterDateTo.value.isNotEmpty) 'date_to': filterDateTo.value,
       });
 
       if (stats != null) {
@@ -254,7 +202,6 @@ class OperationsAdminLoansListController extends GetxController {
       // fallback abajo
     }
 
-    // Fallback: calcular en frontend sobre lista cargada, excluyendo status close/closed
     final openLike = loans.where((l) {
       final s = (l.status ?? '').toLowerCase();
       return s != 'close' && s != 'closed';
@@ -274,56 +221,22 @@ class OperationsAdminLoansListController extends GetxController {
     statsTotalAmount.value = double.parse(sumTotal.toStringAsFixed(2));
   }
 
-  void searchLoans(String query) {
-    if (query.isEmpty) {
-      filteredLoans.assignAll(loans);
-    } else {
-      final searchLower = query.toLowerCase();
-      filteredLoans.assignAll(
-        loans.where((loan) {
-          final clientName = loan.client?.name?.toLowerCase() ?? '';
-          final clientVat = loan.client?.vat?.toLowerCase() ?? '';
-          final loanId = loan.id?.toString() ?? '';
-          return clientName.contains(searchLower) ||
-              clientVat.contains(searchLower) ||
-              loanId.contains(searchLower);
-        }).toList()
-      );
-    }
-    filteredLoans.refresh();
-    update();
-  }
-
   void clearSearch() {
     searchQuery.value = '';
     searchController.clear();
-    filteredLoans.assignAll(loans);
-    filteredLoans.refresh();
-    update();
+    syncFilteredLoans();
   }
 
   void clearFilters() {
-    filterClientId.value = '';
-    filterTermId.value = '';
-    filterTaxId.value = '';
-    filterGroupId.value = '';
-    filterPeriodId.value = '';
     filterStatus.value = '';
-    filterDateFrom.value = '';
-    filterDateTo.value = '';
+    filterQuotasRestantesMax.value = '';
     clearSearch();
-    currentPage.value = 1;
     loadLoans();
   }
 
   void applyFilters() {
-    currentPage.value = 1;
-    loadLoans();
-  }
-
-  void changePage(int page) {
-    currentPage.value = page;
-    loadLoans();
+    syncFilteredLoans();
+    update();
   }
 
   Future<void> deleteLoan(int loanId) async {
@@ -343,13 +256,13 @@ class OperationsAdminLoansListController extends GetxController {
         ],
       ),
     );
-    
+
     if (confirmed == true) {
       loading.value = true;
-      
+
       try {
         final response = await loansProvider.deleteLoan(loanId);
-        
+
         if (response.success == true) {
           Get.snackbar(
             '✅ Préstamo Eliminado',

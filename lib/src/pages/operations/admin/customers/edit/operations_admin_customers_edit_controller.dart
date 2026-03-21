@@ -3,13 +3,13 @@ import 'package:get/get.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../../models/customer.dart';
 import '../../../../../models/response_api.dart';
 import '../../../../../providers/customers_provider.dart';
 import '../../../../../providers/config_provider.dart';
 import '../../../../../services/migo_api_service.dart';
+import '../../../../../utils/customer_image_picker.dart';
 
 class OperationsAdminCustomersEditController extends GetxController {
   final CustomersProvider customersProvider = CustomersProvider();
@@ -369,21 +369,17 @@ class OperationsAdminCustomersEditController extends GetxController {
   bool get hasLocation => (latitude.value ?? customer?.latitude) != null && (longitude.value ?? customer?.longitude) != null;
 
   Future<void> pickImage() async {
-    try {
-      final ImagePicker picker = ImagePicker();
-      final XFile? image = await picker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1920,
-        maxHeight: 1920,
-        imageQuality: 85,
+    final file = await pickCustomerPhotoFile();
+    if (file != null) {
+      photoFile.value = file;
+      update();
+      Get.snackbar(
+        'Foto lista',
+        'Imagen lista para subir',
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+        duration: const Duration(seconds: 2),
       );
-      if (image != null) {
-        photoFile.value = File(image.path);
-        update();
-        Get.snackbar('Foto seleccionada', 'Imagen lista para subir', backgroundColor: Colors.green, colorText: Colors.white, duration: const Duration(seconds: 2));
-      }
-    } catch (e) {
-      Get.snackbar('Error', 'No se pudo seleccionar la imagen: $e', backgroundColor: Colors.red, colorText: Colors.white);
     }
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'operations_admin_loans_list_controller.dart';
@@ -477,212 +478,99 @@ class OperationsAdminLoansListPage extends StatelessWidget {
     }
   }
 
-  String _formatDateDisplay(String? s) {
-    if (s == null || s.trim().isEmpty) return '';
-    try {
-      final d = DateTime.parse(s.split(' ').first);
-      return DateFormat('dd-MM-yyyy').format(d);
-    } catch (_) {
-      return s;
-    }
-  }
-
   void _showFiltersDialog(
     BuildContext context,
     OperationsAdminLoansListController con,
   ) {
-    Get.dialog(
-      AlertDialog(
-        title: const Text('Filtros'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Filtro por cliente
-              Obx(() => DropdownButtonFormField<String>(
-                decoration: const InputDecoration(
-                  labelText: 'Cliente',
-                  border: OutlineInputBorder(),
-                ),
-                value: con.filterClientId.value.isEmpty
-                    ? null
-                    : con.filterClientId.value,
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Todos')),
-                  ...con.customers.map((customer) => DropdownMenuItem(
-                        value: customer.id,
-                        child: Text(customer.name ?? 'Sin nombre'),
-                      )),
-                ],
-                onChanged: (value) {
-                  con.filterClientId.value = value ?? '';
-                },
-              )),
-              const SizedBox(height: 16),
-              // Filtro por término
-              Obx(() => DropdownButtonFormField<String>(
-                decoration: const InputDecoration(
-                  labelText: 'Término',
-                  border: OutlineInputBorder(),
-                ),
-                value: con.filterTermId.value.isEmpty
-                    ? null
-                    : con.filterTermId.value,
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Todos')),
-                  ...con.terms.map((term) => DropdownMenuItem(
-                        value: term.id.toString(),
-                        child: Text(term.name ?? ''),
-                      )),
-                ],
-                onChanged: (value) {
-                  con.filterTermId.value = value ?? '';
-                },
-              )),
-              const SizedBox(height: 16),
-              // Filtro por impuesto
-              Obx(() => DropdownButtonFormField<String>(
-                decoration: const InputDecoration(
-                  labelText: 'Impuesto',
-                  border: OutlineInputBorder(),
-                ),
-                value: con.filterTaxId.value.isEmpty ? null : con.filterTaxId.value,
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Todos')),
-                  ...con.taxes.map((tax) => DropdownMenuItem(
-                        value: tax.id.toString(),
-                        child: Text('${tax.name ?? ''} (${tax.percentage ?? 0}%)'),
-                      )),
-                ],
-                onChanged: (value) => con.filterTaxId.value = value ?? '',
-              )),
-              const SizedBox(height: 16),
-              // Filtro por período
-              Obx(() => DropdownButtonFormField<String>(
-                decoration: const InputDecoration(
-                  labelText: 'Período',
-                  border: OutlineInputBorder(),
-                ),
-                value: con.filterPeriodId.value.isEmpty ? null : con.filterPeriodId.value,
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Todos')),
-                  ...con.periods.map((p) => DropdownMenuItem(
-                        value: p.id.toString(),
-                        child: Text('${p.name ?? ''} (${p.days ?? 0} días)'),
-                      )),
-                ],
-                onChanged: (value) => con.filterPeriodId.value = value ?? '',
-              )),
-              const SizedBox(height: 16),
-              // Filtro por grupo
-              Obx(() => DropdownButtonFormField<String>(
-                decoration: const InputDecoration(
-                  labelText: 'Grupo',
-                  border: OutlineInputBorder(),
-                ),
-                value: con.filterGroupId.value.isEmpty ? null : con.filterGroupId.value,
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Todos')),
-                  ...con.groups.map((g) => DropdownMenuItem(
-                        value: g.id.toString(),
-                        child: Text(g.name ?? ''),
-                      )),
-                ],
-                onChanged: (value) => con.filterGroupId.value = value ?? '',
-              )),
-              const SizedBox(height: 16),
-              // Filtro por estado
-              Obx(() => DropdownButtonFormField<String>(
-                decoration: const InputDecoration(
-                  labelText: 'Estado',
-                  border: OutlineInputBorder(),
-                ),
-                value: con.filterStatus.value.isEmpty ? null : con.filterStatus.value,
-                items: const [
-                  DropdownMenuItem(value: '', child: Text('Todos')),
-                  DropdownMenuItem(value: 'open', child: Text('Abierto')),
-                  DropdownMenuItem(value: 'in process', child: Text('En proceso')),
-                  DropdownMenuItem(value: 'close', child: Text('Cerrado')),
-                  DropdownMenuItem(value: 'canceled', child: Text('Cancelado')),
-                ],
-                onChanged: (value) => con.filterStatus.value = value ?? '',
-              )),
-              const SizedBox(height: 16),
-              // Filtro por fecha desde
-              Obx(() => InkWell(
-                onTap: () async {
-                  final date = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime.now(),
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime(2100),
-                  );
-                  if (date != null) {
-                    con.filterDateFrom.value =
-                        DateFormat('yyyy-MM-dd').format(date);
-                  }
-                },
-                child: InputDecorator(
+    Get.dialog<void>(_OperationsAdminLoansFiltersDialog(con: con));
+  }
+}
+
+/// Diálogo con ciclo de vida propio para no disponer [TextEditingController] antes de tiempo.
+class _OperationsAdminLoansFiltersDialog extends StatefulWidget {
+  final OperationsAdminLoansListController con;
+
+  const _OperationsAdminLoansFiltersDialog({required this.con});
+
+  @override
+  State<_OperationsAdminLoansFiltersDialog> createState() =>
+      _OperationsAdminLoansFiltersDialogState();
+}
+
+class _OperationsAdminLoansFiltersDialogState extends State<_OperationsAdminLoansFiltersDialog> {
+  late final TextEditingController _quotasCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _quotasCtrl = TextEditingController(text: widget.con.filterQuotasRestantesMax.value);
+  }
+
+  @override
+  void dispose() {
+    _quotasCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final con = widget.con;
+    return AlertDialog(
+      title: const Text('Filtros'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Obx(() => DropdownButtonFormField<String>(
                   decoration: const InputDecoration(
-                    labelText: 'Fecha desde',
+                    labelText: 'Estado',
                     border: OutlineInputBorder(),
-                    suffixIcon: Icon(Icons.calendar_today),
                   ),
-                  child: Text(
-                    con.filterDateFrom.value.isEmpty
-                        ? 'Seleccionar fecha'
-                        : _formatDateDisplay(con.filterDateFrom.value),
-                  ),
-                ),
-              )),
-              const SizedBox(height: 16),
-              // Filtro por fecha hasta
-              Obx(() => InkWell(
-                onTap: () async {
-                  final date = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime.now(),
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime(2100),
-                  );
-                  if (date != null) {
-                    con.filterDateTo.value =
-                        DateFormat('yyyy-MM-dd').format(date);
-                  }
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Fecha hasta',
-                    border: OutlineInputBorder(),
-                    suffixIcon: Icon(Icons.calendar_today),
-                  ),
-                  child: Text(
-                    con.filterDateTo.value.isEmpty
-                        ? 'Seleccionar fecha'
-                        : _formatDateDisplay(con.filterDateTo.value),
-                  ),
-                ),
-              )),
-            ],
-          ),
+                  value: con.filterStatus.value.isEmpty ? null : con.filterStatus.value,
+                  items: const [
+                    DropdownMenuItem(value: '', child: Text('Todos')),
+                    DropdownMenuItem(value: 'open', child: Text('Abierto')),
+                    DropdownMenuItem(value: 'in process', child: Text('En proceso')),
+                    DropdownMenuItem(value: 'close', child: Text('Cerrado')),
+                    DropdownMenuItem(value: 'canceled', child: Text('Cancelado')),
+                  ],
+                  onChanged: (value) => con.filterStatus.value = value ?? '',
+                )),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _quotasCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Cuotas restantes (máximo)',
+                helperText:
+                    'Muestra préstamos con restantes ≤ este número (ej. 4 → 1, 2, 3 y 4). Vacío = sin filtrar.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              con.clearFilters();
-              Get.back();
-            },
-            child: const Text('Limpiar'),
-          ),
-          TextButton(
-            onPressed: () {
-              con.applyFilters();
-              Get.back();
-            },
-            child: const Text('Aplicar'),
-          ),
-        ],
       ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            con.clearFilters();
+            Get.back<void>();
+          },
+          child: const Text('Limpiar'),
+        ),
+        TextButton(
+          onPressed: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            con.filterQuotasRestantesMax.value = _quotasCtrl.text.trim();
+            con.applyFilters();
+            Get.back<void>();
+          },
+          child: const Text('Aplicar'),
+        ),
+      ],
     );
   }
 }
