@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:get_storage/get_storage.dart';
 import '../../../../../models/customer.dart';
 import '../../../../../providers/customers_provider.dart';
+import '../../../../../providers/loans_provider.dart';
 
 class OperationsAdminCustomersListController extends GetxController {
   final CustomersProvider customersProvider = CustomersProvider();
+  final LoansProvider loansProvider = LoansProvider();
 
   RxList<Customer> customers = <Customer>[].obs;
   RxInt totalCustomers = 0.obs;
@@ -76,7 +78,38 @@ class OperationsAdminCustomersListController extends GetxController {
       }
 
       final result = await customersProvider.getByMessengerId(mid, name: name, vat: vat);
-      var list = result.customers;
+      var list = List<Customer>.from(result.customers);
+
+      // Sin búsqueda: incluir clientes que vienen en préstamos del mensajero pero no en
+      // GET customers/by-messenger (p. ej. messenger_id desincronizado en BD).
+      if (searchQuery == null || searchQuery.isEmpty) {
+        try {
+          final loansResult = await loansProvider.getByMessengerId(mid);
+          final byId = <String, Customer>{
+            for (final c in list)
+              if (c.id != null && c.id!.isNotEmpty) c.id!: c,
+          };
+          for (final loan in loansResult.loans) {
+            final cl = loan.client;
+            if (cl != null && cl.id != null && cl.id!.isNotEmpty) {
+              byId.putIfAbsent(cl.id!, () => cl);
+              continue;
+            }
+            final cid = loan.clientId;
+            if (cid != null) {
+              final key = cid.toString();
+              byId.putIfAbsent(
+                key,
+                () => Customer(id: key, name: 'Cliente #$key'),
+              );
+            }
+          }
+          list = byId.values.toList()
+            ..sort((a, b) => (a.name ?? '').toLowerCase().compareTo((b.name ?? '').toLowerCase()));
+        } catch (e) {
+          print('⚠️ No se pudieron fusionar clientes desde préstamos: $e');
+        }
+      }
 
       // Filtro client-side si la API no aplicó búsqueda
       if (searchQuery != null && searchQuery.isNotEmpty && list.isNotEmpty) {
@@ -89,7 +122,7 @@ class OperationsAdminCustomersListController extends GetxController {
       }
 
       customers.assignAll(list);
-      totalCustomers.value = searchQuery != null && searchQuery.isNotEmpty ? list.length : result.total;
+      totalCustomers.value = list.length;
       customers.refresh();
 
       if (list.isEmpty) {

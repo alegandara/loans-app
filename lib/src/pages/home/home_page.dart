@@ -15,7 +15,17 @@ class HomePage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sistema de Préstamos'),
+        title: Row(
+          children: [
+            Image.asset(
+              'assets/logo/logo_mich_transparent.png',
+              height: 32,
+              fit: BoxFit.contain,
+            ),
+            const SizedBox(width: 12),
+            const Text('Sistema de Préstamos'),
+          ],
+        ),
         backgroundColor: Colors.blue[600],
         foregroundColor: Colors.white,
         elevation: 0,

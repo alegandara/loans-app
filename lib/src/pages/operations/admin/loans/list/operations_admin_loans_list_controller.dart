@@ -55,6 +55,33 @@ class OperationsAdminLoansListController extends GetxController {
   String get userName => GetStorage().read('_user_name') ?? 'Usuario';
   String get userLastname => GetStorage().read('_user_lastname') ?? '';
 
+  static bool isLoanClosed(Loan l) {
+    final s = (l.status ?? '').toLowerCase().trim();
+    return s == 'close' || s == 'closed';
+  }
+
+  /// Conteos y sumas sobre la lista cargada (todos los créditos del cobrador).
+  int get openLoansCount => loans.where((l) => !isLoanClosed(l)).length;
+  int get closedLoansCount => loans.where((l) => isLoanClosed(l)).length;
+
+  /// Suma de `loan_amount` solo en créditos abiertos (no cerrados).
+  double get openLoansLoanAmountSum {
+    double sum = 0;
+    for (final l in loans) {
+      if (!isLoanClosed(l)) sum += (l.loanAmount ?? 0);
+    }
+    return double.parse(sum.toStringAsFixed(2));
+  }
+
+  /// Suma de `tax_amount` solo en créditos abiertos.
+  double get openLoansTaxAmountSum {
+    double sum = 0;
+    for (final l in loans) {
+      if (!isLoanClosed(l)) sum += (l.taxAmount ?? 0);
+    }
+    return double.parse(sum.toStringAsFixed(2));
+  }
+
   // Estadísticas (excluye préstamos cerrados)
   RxInt statsTotalLoans = 0.obs;
   RxDouble statsLoanAmount = 0.0.obs;
@@ -152,49 +179,46 @@ class OperationsAdminLoansListController extends GetxController {
     }
 
     try {
-      Map<String, dynamic> params = {
-        'page': currentPage.value,
-        'per_page': 20,
-      };
-
+      // Filtros base (sin page/per_page)
+      final baseParams = <String, dynamic>{};
       if (filterClientId.value.isNotEmpty) {
-        params['client_id'] = filterClientId.value;
+        baseParams['client_id'] = filterClientId.value;
       }
       if (filterTermId.value.isNotEmpty) {
-        params['term_id'] = filterTermId.value;
+        baseParams['term_id'] = filterTermId.value;
       }
       if (filterTaxId.value.isNotEmpty) {
-        params['tax_id'] = filterTaxId.value;
+        baseParams['tax_id'] = filterTaxId.value;
       }
       if (filterGroupId.value.isNotEmpty) {
-        params['group_id'] = filterGroupId.value;
+        baseParams['group_id'] = filterGroupId.value;
       }
       if (filterPeriodId.value.isNotEmpty) {
-        params['period_id'] = filterPeriodId.value;
+        baseParams['period_id'] = filterPeriodId.value;
       }
       if (filterStatus.value.isNotEmpty) {
-        params['status'] = filterStatus.value;
+        baseParams['status'] = filterStatus.value;
       }
       if (filterDateFrom.value.isNotEmpty) {
-        params['date_from'] = filterDateFrom.value;
+        baseParams['date_from'] = filterDateFrom.value;
       }
       if (filterDateTo.value.isNotEmpty) {
-        params['date_to'] = filterDateTo.value;
+        baseParams['date_to'] = filterDateTo.value;
       }
 
-      final result = await loansProvider.getByMessengerId(mid, params: params);
-      loans.assignAll(result.loans);
-      filteredLoans.assignAll(result.loans);
-      totalLoans.value = result.total;
+      // Todas las páginas se concatenan dentro de [LoansProvider.getByMessengerId]
+      final result = await loansProvider.getByMessengerId(mid, params: baseParams);
+      final allLoans = result.loans;
+      final totalFromApi = result.total;
+
+      loans.assignAll(allLoans);
+      filteredLoans.assignAll(allLoans);
+      totalLoans.value = totalFromApi > 0 ? totalFromApi : allLoans.length;
       loans.refresh();
       filteredLoans.refresh();
       update();
 
       await loadStatistics();
-      
-      // Actualizar paginación si viene en la respuesta
-      // (esto dependerá de cómo el backend devuelva la paginación)
-      
     } catch (e) {
       print('Error en loadLoans: $e');
       errorMessage.value = 'Error al cargar préstamos: $e';

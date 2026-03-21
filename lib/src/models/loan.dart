@@ -18,6 +18,8 @@ class Loan {
   int? periodId;
   int? userId;
   int? quotas;
+  /// Cuotas pendientes por pagar (solo lectura, API: `quotas_restantes`).
+  int? quotasRestantes;
   String? date;
   String? dateInit;
   String? dateFinal;
@@ -50,6 +52,7 @@ class Loan {
     this.periodId,
     this.userId,
     this.quotas,
+    this.quotasRestantes,
     this.date,
     this.dateInit,
     this.dateFinal,
@@ -95,6 +98,7 @@ class Loan {
     periodId: _parseInt(json["period_id"] ?? json["periodId"]),
     userId: _parseInt(json["user_id"] ?? json["userId"]),
     quotas: _parseInt(json["quotas"]),
+    quotasRestantes: _parseInt(json["quotas_restantes"] ?? json["quotasRestantes"]),
     date: json["date"],
     dateInit: json["date_init"] ?? json["dateInit"],
     dateFinal: json["date_final"] ?? json["dateFinal"],
@@ -126,6 +130,7 @@ class Loan {
     "period_id": periodId,
     "user_id": userId,
     "quotas": quotas,
+    "quotas_restantes": quotasRestantes,
     "date": date,
     "date_init": dateInit,
     "date_final": dateFinal,

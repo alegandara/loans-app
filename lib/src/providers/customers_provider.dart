@@ -48,6 +48,9 @@ class CustomersProvider extends GetConnect {
 
   /// Obtiene los clientes asignados a un mensajero (cobrador).
   /// GET /api/v1/customers/by-messenger/{messengerId}
+  ///
+  /// La API pagina (máx. [perPage] por página). Se solicitan **todas** las páginas
+  /// para no omitir clientes (p. ej. asignados pero en la página 2+).
   Future<({List<Customer> customers, int total})> getByMessengerId(
     String messengerId, {
     String? name,
@@ -59,61 +62,109 @@ class CustomersProvider extends GetConnect {
       return (customers: <Customer>[], total: 0);
     }
     try {
-      final queryParams = <String>['per_page=$perPage'];
-      if (name != null && name.isNotEmpty) {
-        queryParams.add('name=${Uri.encodeComponent(name)}');
-      } else if (vat != null && vat.isNotEmpty) {
-        queryParams.add('vat=${Uri.encodeComponent(vat)}');
+      final allCustomers = <Customer>[];
+      int totalFromApi = 0;
+      int page = 1;
+
+      while (true) {
+        final queryParams = <String>[
+          'per_page=$perPage',
+          'page=$page',
+        ];
+        if (name != null && name.isNotEmpty) {
+          queryParams.add('name=${Uri.encodeComponent(name)}');
+        } else if (vat != null && vat.isNotEmpty) {
+          queryParams.add('vat=${Uri.encodeComponent(vat)}');
+        }
+        final queryString = '?${queryParams.join('&')}';
+        final requestUrl = '$url/customers/by-messenger/$messengerId$queryString';
+
+        final Response response = await get(
+          requestUrl,
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $_token',
+          },
+        );
+
+        if (response.statusCode == 404) {
+          if (page == 1) return (customers: <Customer>[], total: 0);
+          break;
+        }
+        if (response.statusCode != 200 || response.body == null) {
+          if (page == 1) return (customers: <Customer>[], total: 0);
+          break;
+        }
+
+        final body = response.body is Map ? response.body as Map<String, dynamic> : null;
+        if (body == null || body['data'] == null) {
+          if (page == 1) return (customers: <Customer>[], total: 0);
+          break;
+        }
+
+        final data = body['data'] as Map<String, dynamic>?;
+        if (data == null) {
+          if (page == 1) return (customers: <Customer>[], total: 0);
+          break;
+        }
+
+        final customersData = data['customers'];
+        if (customersData == null) {
+          if (page == 1) return (customers: <Customer>[], total: 0);
+          break;
+        }
+
+        List dataList;
+        int? lastPage;
+        int currentPage = page;
+
+        if (customersData is Map) {
+          final pag = customersData as Map<String, dynamic>;
+          dataList = pag['data'] is List ? pag['data'] as List : [];
+          totalFromApi = (pag['total'] is num) ? (pag['total'] as num).toInt() : dataList.length;
+          if (pag['last_page'] is num) {
+            lastPage = (pag['last_page'] as num).toInt();
+          }
+          if (pag['current_page'] is num) {
+            currentPage = (pag['current_page'] as num).toInt();
+          }
+        } else if (customersData is List) {
+          dataList = customersData;
+          totalFromApi = dataList.length;
+        } else {
+          if (page == 1) return (customers: <Customer>[], total: 0);
+          break;
+        }
+
+        final batch = dataList.map((e) {
+          final c = Customer.fromJson(e is Map ? e as Map<String, dynamic> : {});
+          _ensurePhotoUrl(c);
+          return c;
+        }).toList();
+
+        // Si la API ignora `page`, la página 2+ repetiría los mismos IDs
+        if (page > 1 && batch.isNotEmpty) {
+          final seen = allCustomers.map((c) => c.id).whereType<String>().toSet();
+          final allDup = batch.every((c) => c.id != null && seen.contains(c.id));
+          if (allDup) break;
+        }
+
+        allCustomers.addAll(batch);
+
+        // Respuesta sin paginación (lista plana): una sola vuelta
+        if (customersData is! Map) break;
+
+        if (batch.isEmpty) break;
+        if (lastPage != null && currentPage >= lastPage) break;
+        if (batch.length < perPage) break;
+        if (lastPage == null && totalFromApi > 0 && allCustomers.length >= totalFromApi) break;
+
+        page++;
+        if (page > 500) break;
       }
-      final queryString = queryParams.isNotEmpty ? '?${queryParams.join('&')}' : '';
-      final requestUrl = '$url/customers/by-messenger/$messengerId$queryString';
 
-      Response response = await get(
-        requestUrl,
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'Authorization': 'Bearer $_token',
-        },
-      );
-
-      if (response.statusCode == 404) {
-        return (customers: <Customer>[], total: 0);
-      }
-      if (response.statusCode != 200 || response.body == null) {
-        return (customers: <Customer>[], total: 0);
-      }
-
-      final body = response.body is Map ? response.body as Map<String, dynamic> : null;
-      if (body == null || body['data'] == null) return (customers: <Customer>[], total: 0);
-
-      final data = body['data'] as Map<String, dynamic>?;
-      if (data == null) return (customers: <Customer>[], total: 0);
-
-      final customersData = data['customers'];
-      if (customersData == null) return (customers: <Customer>[], total: 0);
-
-      List dataList;
-      int total = 0;
-
-      if (customersData is Map) {
-        final pag = customersData as Map<String, dynamic>;
-        dataList = pag['data'] is List ? pag['data'] as List : [];
-        total = (pag['total'] is num) ? (pag['total'] as num).toInt() : dataList.length;
-      } else if (customersData is List) {
-        dataList = customersData;
-        total = dataList.length;
-      } else {
-        return (customers: <Customer>[], total: 0);
-      }
-
-      final customers = dataList.map((e) {
-        final c = Customer.fromJson(e is Map ? e as Map<String, dynamic> : {});
-        _ensurePhotoUrl(c);
-        return c;
-      }).toList();
-
-      return (customers: customers, total: total);
+      return (customers: allCustomers, total: totalFromApi > 0 ? totalFromApi : allCustomers.length);
     } catch (e) {
       print('Error getByMessengerId: $e');
       return (customers: <Customer>[], total: 0);

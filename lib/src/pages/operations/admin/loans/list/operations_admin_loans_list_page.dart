@@ -15,7 +15,7 @@ class OperationsAdminLoansListPage extends StatelessWidget {
           children: [
           // Header con usuario, cobrador y contador
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.fromLTRB(12, 6, 8, 8),
             decoration: BoxDecoration(
               color: Colors.white,
               boxShadow: [
@@ -34,47 +34,106 @@ class OperationsAdminLoansListPage extends StatelessWidget {
                   children: [
                     const Text(
                       'Préstamos',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                     ),
                     const Spacer(),
                     IconButton(
-                      icon: const Icon(Icons.filter_list),
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      icon: const Icon(Icons.filter_list, size: 22),
                       tooltip: 'Filtros',
                       onPressed: () => _showFiltersDialog(context, con),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.refresh),
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      icon: const Icon(Icons.refresh, size: 22),
                       tooltip: 'Refrescar',
                       onPressed: () => con.loadLoans(),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
                 GetBuilder<OperationsAdminLoansListController>(
                   builder: (c) {
                     final name = '${c.userName} ${c.userLastname}'.trim();
                     final mid = c.messengerId;
-                    final total = c.totalLoans.value;
+                    final money = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
+                    final labelStyle = TextStyle(fontSize: 10, color: Colors.grey[700], height: 1.1);
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           mid != null && mid.isNotEmpty
-                              ? '$name, Cobrador Num: $mid'
+                              ? '$name · Cob. $mid'
                               : name,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey[700],
-                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: Colors.grey[800]),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          '$total créditos asignados',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.green[700],
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Abiertos: ${c.openLoansCount}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.green[700],
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                'Cerrados: ${c.closedLoansCount}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Monto asignado', style: labelStyle),
+                                  Text(
+                                    money.format(c.openLoansLoanAmountSum),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.black87,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Interés', style: labelStyle),
+                                  Text(
+                                    money.format(c.openLoansTaxAmountSum),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.black87,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     );
@@ -85,27 +144,32 @@ class OperationsAdminLoansListPage extends StatelessWidget {
           ),
           // Barra de búsqueda
             Padding(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
               child: GetBuilder<OperationsAdminLoansListController>(
                 builder: (con) => TextField(
                   controller: con.searchController,
                   onChanged: (value) => con.searchQuery.value = value,
+                  style: const TextStyle(fontSize: 14),
                   decoration: InputDecoration(
-                    hintText: 'Buscar por cliente, RUC/DNI o ID de préstamo',
-                    prefixIcon: const Icon(Icons.search),
+                    isDense: true,
+                    hintText: 'Cliente, DNI o ID préstamo',
+                    hintStyle: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 36),
                     suffixIcon: con.searchQuery.value.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.clear, size: 20),
                             onPressed: con.clearSearch,
                           )
                         : null,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide(color: Colors.grey.shade300),
                     ),
                     filled: true,
                     fillColor: Colors.grey.shade100,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
                   ),
                 ),
               ),
@@ -196,8 +260,8 @@ class OperationsAdminLoansListPage extends StatelessWidget {
 
         return ListView.separated(
           itemCount: con.filteredLoans.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
-          padding: const EdgeInsets.only(bottom: 16, left: 16, right: 16),
+          separatorBuilder: (_, __) => const SizedBox(height: 2),
+          padding: const EdgeInsets.only(bottom: 12, left: 10, right: 10),
           itemBuilder: (context, index) {
             final loan = con.filteredLoans[index];
             return _buildLoanCard(context, loan, con);
@@ -213,102 +277,129 @@ class OperationsAdminLoansListPage extends StatelessWidget {
     OperationsAdminLoansListController con,
   ) {
     final currencyFormat = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
-    
+    final vat = loan.client?.vat;
+    final dateStr = loan.date != null ? _formatDate(loan.date!) : '';
+    final meta = [
+      if (dateStr.isNotEmpty) dateStr,
+      if (vat != null && vat.isNotEmpty) 'DNI $vat',
+    ].join(' · ');
+
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      elevation: 1,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: CircleAvatar(
-          backgroundColor: Colors.indigo[100],
-          child: Icon(Icons.account_balance, color: Colors.indigo[700]),
-        ),
-        title: Text(
-          loan.client?.name ?? 'Cliente no disponible',
-          style: const TextStyle(fontWeight: FontWeight.w500),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (loan.date != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('Fecha: ${_formatDate(loan.date!)}'),
+      margin: EdgeInsets.zero,
+      elevation: 0.5,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: Colors.grey.shade200),
+      ),
+      child: InkWell(
+        onTap: () async {
+          await Get.to(
+            () => const OperationsAdminLoanDetailsPage(),
+            arguments: loan,
+          );
+        },
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 4, 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: Colors.indigo[100],
+                child: Icon(Icons.account_balance, size: 18, color: Colors.indigo[700]),
               ),
-            if (loan.client?.vat != null && loan.client!.vat!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text('RUC/DNI: ${loan.client!.vat}'),
-              ),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Monto: ${currencyFormat.format(loan.loanAmount ?? 0)}',
-                      style: TextStyle(color: Colors.green[700], fontWeight: FontWeight.w500),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      loan.client?.name ?? 'Cliente no disponible',
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, height: 1.2),
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Flexible(
-                    child: Text(
-                      'Total: ${currencyFormat.format(loan.totalAmount ?? 0)}',
-                      style: TextStyle(color: Colors.blue[700], fontWeight: FontWeight.w500),
-                      overflow: TextOverflow.ellipsis,
+                    if (meta.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10, color: Colors.grey[700], height: 1.1),
+                        ),
+                      ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'M ${currencyFormat.format(loan.loanAmount ?? 0)}',
+                            style: TextStyle(color: Colors.green[700], fontSize: 11, fontWeight: FontWeight.w600),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            'T ${currencyFormat.format(loan.totalAmount ?? 0)}',
+                            style: TextStyle(color: Colors.blue[700], fontSize: 11, fontWeight: FontWeight.w600),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Pagado: ${currencyFormat.format(loan.payments ?? 0)}',
-                      style: TextStyle(color: Colors.green[600], fontSize: 12),
-                      overflow: TextOverflow.ellipsis,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Pag ${currencyFormat.format(loan.payments ?? 0)}',
+                            style: TextStyle(color: Colors.green[600], fontSize: 11),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            'Sal ${currencyFormat.format(loan.balance ?? 0)}',
+                            style: TextStyle(color: Colors.orange[800], fontSize: 11, fontWeight: FontWeight.bold),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Flexible(
-                    child: Text(
-                      'Saldo: ${currencyFormat.format(loan.balance ?? 0)}',
-                      style: TextStyle(color: Colors.orange[700], fontSize: 12, fontWeight: FontWeight.bold),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (loan.quotas != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  'Cuotas: ${loan.quotas}',
-                  style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                    if (loan.quotas != null || loan.quotasRestantes != null)
+                      Text(
+                        [
+                          if (loan.quotas != null) 'Ctas ${loan.quotas}',
+                          if (loan.quotasRestantes != null) 'Rest ${loan.quotasRestantes}',
+                        ].join(' · '),
+                        style: TextStyle(color: Colors.grey[600], fontSize: 10, height: 1.2),
+                      ),
+                  ],
                 ),
               ),
-          ],
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildStatusChip(loan.status),
-            IconButton(
-              icon: const Icon(Icons.list_alt, color: Colors.green, size: 22),
-              tooltip: 'Ver cuotas',
-              onPressed: () async {
-                await Get.to(
-                  () => const OperationsAdminLoanDetailsPage(),
-                  arguments: loan,
-                );
-              },
-            ),
-          ],
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildStatusChip(loan.status),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    icon: const Icon(Icons.list_alt, color: Colors.green, size: 20),
+                    tooltip: 'Ver cuotas',
+                    onPressed: () async {
+                      await Get.to(
+                        () => const OperationsAdminLoanDetailsPage(),
+                        arguments: loan,
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -321,7 +412,7 @@ class OperationsAdminLoansListPage extends StatelessWidget {
     switch (status?.toLowerCase()) {
       case 'open':
         color = Colors.green;
-        text = 'Abierto';
+        text = 'A';
         break;
       case 'in process':
       case 'in_process':
@@ -331,29 +422,50 @@ class OperationsAdminLoansListPage extends StatelessWidget {
       case 'close':
       case 'closed':
         color = Colors.grey;
-        text = 'Cerrado';
+        text = 'C';
         break;
       case 'canceled':
       case 'cancelled':
         color = Colors.red;
-        text = 'Cancelado';
+        text = 'X';
         break;
       default:
         color = Colors.grey;
         text = status ?? 'N/A';
     }
     
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+    return Tooltip(
+      message: _statusFullLabel(status),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+        ),
       ),
     );
+  }
+
+  String _statusFullLabel(String? status) {
+    switch (status?.toLowerCase()) {
+      case 'open':
+        return 'Abierto';
+      case 'in process':
+      case 'in_process':
+        return 'En proceso';
+      case 'close':
+      case 'closed':
+        return 'Cerrado';
+      case 'canceled':
+      case 'cancelled':
+        return 'Cancelado';
+      default:
+        return status ?? 'Sin estado';
+    }
   }
 
   String _formatDate(String dateString) {

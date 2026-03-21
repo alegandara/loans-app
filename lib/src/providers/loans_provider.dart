@@ -39,6 +39,9 @@ class LoansProvider extends GetConnect {
 
   /// Obtiene los préstamos asignados a un mensajero (cobrador).
   /// GET /api/v1/loans/by-messenger/{messengerId}
+  ///
+  /// Concatena **todas** las páginas (`per_page` máx. 100). Usa `last_page`/`current_page`
+  /// cuando existen; no confiar solo en `total` (a veces viene mal y cortaba el listado).
   Future<({List<Loan> loans, int total})> getByMessengerId(
     String messengerId, {
     Map<String, dynamic>? params,
@@ -48,60 +51,114 @@ class LoansProvider extends GetConnect {
       return (loans: <Loan>[], total: 0);
     }
     try {
-      String queryString = '';
+      final baseQuery = <String, String>{};
       if (params != null && params.isNotEmpty) {
-        final queryParams = <String, String>{};
         params.forEach((key, value) {
+          final k = key.toString();
+          if (k == 'page' || k == 'per_page') return;
           if (value != null && value.toString().isNotEmpty) {
-            queryParams[key] = value.toString();
+            baseQuery[k] = value.toString();
           }
         });
-        if (queryParams.isNotEmpty) {
-          queryString = '?${Uri(queryParameters: queryParams).query}';
+      }
+
+      const perPage = 100;
+      final allLoans = <Loan>[];
+      int totalFromApi = 0;
+      int page = 1;
+
+      while (true) {
+        final queryParams = Map<String, String>.from(baseQuery);
+        queryParams['page'] = '$page';
+        queryParams['per_page'] = '$perPage';
+        final queryString = '?${Uri(queryParameters: queryParams).query}';
+
+        final Response response = await get(
+          '$url/loans/by-messenger/$messengerId$queryString',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $_token',
+          },
+        );
+
+        if (response.statusCode == 404) {
+          if (page == 1) return (loans: <Loan>[], total: 0);
+          break;
         }
+        if (response.statusCode != 200 || response.body == null) {
+          if (page == 1) return (loans: <Loan>[], total: 0);
+          break;
+        }
+
+        final body = response.body is Map ? response.body as Map<String, dynamic> : null;
+        if (body == null || body['data'] == null) {
+          if (page == 1) return (loans: <Loan>[], total: 0);
+          break;
+        }
+
+        final data = body['data'] as Map<String, dynamic>?;
+        if (data == null) {
+          if (page == 1) return (loans: <Loan>[], total: 0);
+          break;
+        }
+
+        final loansData = data['loans'];
+        if (loansData == null) {
+          if (page == 1) return (loans: <Loan>[], total: 0);
+          break;
+        }
+
+        List dataList;
+        int? lastPage;
+        int currentPage = page;
+
+        if (loansData is Map) {
+          final pag = loansData as Map<String, dynamic>;
+          dataList = pag['data'] is List ? pag['data'] as List : [];
+          totalFromApi = (pag['total'] is num) ? (pag['total'] as num).toInt() : dataList.length;
+          if (pag['last_page'] is num) {
+            lastPage = (pag['last_page'] as num).toInt();
+          }
+          if (pag['current_page'] is num) {
+            currentPage = (pag['current_page'] as num).toInt();
+          }
+        } else if (loansData is List) {
+          dataList = loansData;
+          totalFromApi = dataList.length;
+        } else {
+          if (page == 1) return (loans: <Loan>[], total: 0);
+          break;
+        }
+
+        final batch = dataList
+            .map((e) => Loan.fromJson(e is Map ? e as Map<String, dynamic> : {}))
+            .toList();
+
+        if (page > 1 && batch.isNotEmpty) {
+          final seen = allLoans.map((l) => l.id).whereType<int>().toSet();
+          if (batch.every((l) => l.id != null && seen.contains(l.id!))) {
+            break;
+          }
+        }
+
+        allLoans.addAll(batch);
+
+        if (loansData is! Map) break;
+
+        if (batch.isEmpty) break;
+        if (lastPage != null && currentPage >= lastPage) break;
+        if (batch.length < perPage) break;
+        if (lastPage == null && totalFromApi > 0 && allLoans.length >= totalFromApi) break;
+
+        page++;
+        if (page > 500) break;
       }
 
-      Response response = await get(
-        '$url/loans/by-messenger/$messengerId$queryString',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'Authorization': 'Bearer $_token',
-        },
+      return (
+        loans: allLoans,
+        total: totalFromApi > 0 ? totalFromApi : allLoans.length,
       );
-
-      if (response.statusCode == 404) {
-        return (loans: <Loan>[], total: 0);
-      }
-      if (response.statusCode != 200 || response.body == null) {
-        return (loans: <Loan>[], total: 0);
-      }
-
-      final body = response.body is Map ? response.body as Map<String, dynamic> : null;
-      if (body == null || body['data'] == null) return (loans: <Loan>[], total: 0);
-
-      final data = body['data'] as Map<String, dynamic>?;
-      if (data == null) return (loans: <Loan>[], total: 0);
-
-      final loansData = data['loans'];
-      if (loansData == null) return (loans: <Loan>[], total: 0);
-
-      List dataList;
-      int total = 0;
-
-      if (loansData is Map) {
-        final pag = loansData as Map<String, dynamic>;
-        dataList = pag['data'] is List ? pag['data'] as List : [];
-        total = (pag['total'] is num) ? (pag['total'] as num).toInt() : dataList.length;
-      } else if (loansData is List) {
-        dataList = loansData;
-        total = dataList.length;
-      } else {
-        return (loans: <Loan>[], total: 0);
-      }
-
-      final loans = dataList.map((e) => Loan.fromJson(e is Map ? e as Map<String, dynamic> : {})).toList();
-      return (loans: loans, total: total);
     } catch (e) {
       print('Error getByMessengerId: $e');
       return (loans: <Loan>[], total: 0);
